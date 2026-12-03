@@ -81,7 +81,7 @@ jobs:
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "bash -se -- '$DEPLOY_SHA'" <<'REMOTE'
           set -euo pipefail
-          cd "home/deploy/url-shortener"
+          cd /home/deploy/url-shortener
 
           # Stop if tracked files were edited directly on the server.
           git diff --quiet

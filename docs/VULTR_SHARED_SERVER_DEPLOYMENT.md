@@ -7,7 +7,7 @@ Ngày đối chiếu source: 03/12/2026. Tài liệu hướng dẫn thao tác, k
 | Thành phần | URL Shortener | Finance Manager Android — staging |
 |---|---|---|
 | Repository | `zaabinh/url-shortener` | `zaabinh/finance-manager-android` |
-| Nhánh deploy | `feature/docker` | `develop` |
+| Nhánh deploy | `main` | `develop` |
 | Thư mục server | `/home/deploy/url-shortener` | `/home/deploy/finance-manager-android` |
 | Compose project | `url-shortener-seminar` — giữ tên hiện tại | `finance-manager-staging` |
 | File triển khai | `compose.yaml` + `compose.server.yaml` | `compose.server.yaml` độc lập |
@@ -141,7 +141,7 @@ Trên Vultr, bằng deploy:
 
 ```bash
 cd /home/deploy
-git clone --branch feature/docker https://github.com/zaabinh/url-shortener.git /home/deploy/url-shortener
+git clone --branch main https://github.com/zaabinh/url-shortener.git /home/deploy/url-shortener
 git clone --branch develop https://github.com/zaabinh/finance-manager-android.git /home/deploy/finance-manager-android
 ```
 
@@ -559,7 +559,7 @@ Thêm job sau dưới `jobs:` trong workflow CI của **từng repo**. Không th
 ```yaml
   deploy:
     needs: smoke
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/docker'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     concurrency:
@@ -608,7 +608,7 @@ Thay giá trị theo bảng:
 |---|---|---|
 | File | `.github/workflows/docker-smoke.yml` | `.github/workflows/backend-ci.yml` |
 | `needs` | `smoke` | `build-test` |
-| Điều kiện ref | `refs/heads/feature/docker` | `refs/heads/develop` |
+| Điều kiện ref | `refs/heads/main` | `refs/heads/develop` |
 | `DEPLOY_APP` | `url-shortener` | `finance-manager` |
 
 **Shortener:** thay job deploy cũ bằng mẫu này. Job cũ có `cd "$srv/url-shortener/url-shortener"` sai vì `$srv` chưa khai báo; đường dẫn chuẩn nằm trong server script. Giữ job smoke và cleanup của CI nguyên trạng. `needs: smoke` chỉ chờ smoke, không tự chờ workflow frontend/backend riêng trong `ci.yml`; nếu cần tất cả check chặn CD, gom chúng vào cùng workflow/reusable workflow và khai báo đầy đủ `needs` trước khi coi đó là gate production.

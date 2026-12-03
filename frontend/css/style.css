@@ -211,8 +211,14 @@ body::after {
 }
 
 .url-form input[type="datetime-local"] {
+    /* iOS Safari's native date control otherwise keeps its intrinsic width. */
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
     width: 100%;
+    max-width: 100%;
     min-width: 0;
+    min-inline-size: 0;
     min-height: 3.25rem;
     padding: 0.75rem;
     border: 1px solid var(--line);
@@ -220,6 +226,16 @@ body::after {
     background: var(--paper);
     color: var(--ink);
     font: inherit;
+}
+
+.url-form input[type="datetime-local"]::-webkit-date-and-time-value {
+    min-width: 0;
+    text-align: left;
+}
+
+.url-form input[type="datetime-local"]::-webkit-datetime-edit {
+    min-width: 0;
+    padding: 0;
 }
 
 .url-control:hover {
@@ -488,7 +504,7 @@ a:hover {
 }
 
 .delete-url-button {
-    min-height: 2.5rem;
+    min-height: 2.75rem;
     padding: 0.5rem 0.875rem;
     border: 1px solid var(--accent);
     border-radius: 0.625rem;
@@ -547,6 +563,8 @@ a:hover {
 }
 
 .expiration-presets {
+    min-inline-size: 0;
+    max-width: 100%;
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -557,6 +575,7 @@ a:hover {
 }
 
 .expiration-chip {
+    min-height: 2.75rem;
     padding: 6px 14px;
     border: 1px solid var(--line);
     border-radius: 999px;

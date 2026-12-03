@@ -20,6 +20,7 @@ function formatExpiration(dateTimeValue) {
 }
 
 export default function UrlForm({ onCreated }) {
+    const [ready, setReady] = useState(false);
     const [value, setValue] = useState('');
     const [expiredAt, setExpiredAt] = useState('');
     const [mode, setMode] = useState('long');
@@ -203,6 +204,8 @@ export default function UrlForm({ onCreated }) {
     }
 
     useLayoutEffect(() => {
+        // Prevent typing into the static export before React can retain input.
+        setReady(true);
         const space = fieldSpaceRef.current;
         const control = controlRef.current;
         const input = control?.querySelector('#url');
@@ -300,13 +303,13 @@ export default function UrlForm({ onCreated }) {
                         aria-describedby="url-hint url-status"
                         value={value}
                         onChange={handleInput}
-                        readOnly={busy || Boolean(pair.current)}
+                        readOnly={!ready || busy || Boolean(pair.current)}
                     />
                     <button
                         className="url-toggle"
                         type="submit"
                         aria-describedby="url-hint"
-                        disabled={busy}
+                        disabled={!ready || busy}
                         onKeyDown={handleKeyDown}
                         onPointerDown={handlePointerDown}
                         onPointerMove={handlePointerMove}
@@ -341,7 +344,7 @@ export default function UrlForm({ onCreated }) {
                 autoCapitalize="none"
                 spellCheck={false}
                 aria-describedby="short-code-hint url-status"
-                disabled={busy || Boolean(pair.current)}
+                disabled={!ready || busy || Boolean(pair.current)}
             />
             <p id="short-code-hint" className="url-hint">
                 Leave empty to generate a code automatically.
@@ -361,7 +364,7 @@ export default function UrlForm({ onCreated }) {
                     setExpiredAt(event.target.value);
                     announce('');
                 }}
-                disabled={busy || Boolean(pair.current)}
+                disabled={!ready || busy || Boolean(pair.current)}
             />
 
             <fieldset className="expiration-presets" role='group' aria-label='Quick expiration'>
@@ -374,7 +377,7 @@ export default function UrlForm({ onCreated }) {
                         key={days}
                         type='button'
                         className='expiration-chip'
-                        disabled={busy || Boolean(pair.current)}
+                        disabled={!ready || busy || Boolean(pair.current)}
                         onClick={() => selectExpiration(days)}
                     >{label}</button>
                 ))}

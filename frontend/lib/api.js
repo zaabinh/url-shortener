@@ -1,6 +1,24 @@
 // An empty base URL sends API requests to the page's origin.
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? '';
 const REQUEST_TIMEOUT_MS = 15_000;
+let sessionInitialization;
+
+function ensureSession() {
+    // Share bootstrap so the initial list and a quick create use the same cookie.
+    if (!sessionInitialization) {
+        sessionInitialization = fetch(`${API_BASE_URL}/api/session`, {
+            method: 'POST', credentials: 'include',
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        }).then((response) => {
+            if (!response.ok) throw new Error('Could not initialize this browser session.');
+        }).catch((error) => {
+            sessionInitialization = undefined;
+            throw error;
+        });
+    }
+    return sessionInitialization;
+}
+
 export function getShortUrl(shortCode) {
     if (typeof shortCode !== 'string' || !shortCode.trim()) {
         throw new TypeError('The service returned an invalid short code.');
@@ -26,6 +44,10 @@ function normalizeExpiration(expiredAt) {
 }
 
 function getShortenErrorMessage(status) {
+    if (status === 401) {
+        sessionInitialization = undefined;
+        return 'Allow cookies for this site, then try again to create your link.';
+    }
     if (status === 400 || status === 422) {
         return 'Please check the URL and expiration time, then try again.';
     }
@@ -70,8 +92,10 @@ export async function shortenUrl(originalUrl, expirationValue, shortCode = '') {
 
     let response;
     try {
+        await ensureSession();
         response = await fetch(`${API_BASE_URL}/api/urls`, {
             method: 'POST',
+            credentials: 'include',
             headers,
             body: JSON.stringify(payload),
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -98,7 +122,9 @@ export async function listUrls({ limit = 32, offset = 0 } = {}) {
 
     let response;
     try {
+        await ensureSession();
         response = await fetch(`${API_BASE_URL}/api/urls?limit=${limit}&offset=${offset}`, {
+            credentials: 'include',
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
     } catch (error) {
@@ -118,8 +144,10 @@ export async function listUrls({ limit = 32, offset = 0 } = {}) {
 export async function deleteUrl(shortCode) {
     let response;
     try {
+        await ensureSession();
         response = await fetch(`${API_BASE_URL}/api/urls/${encodeURIComponent(shortCode)}`, {
             method: 'DELETE',
+            credentials: 'include',
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
     } catch (error) {

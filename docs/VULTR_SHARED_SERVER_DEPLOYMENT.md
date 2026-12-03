@@ -185,6 +185,7 @@ services:
     environment:
       BASE_URL: https://urlshortener.zaabinh.id.vn
       CORS_ORIGINS: https://urlshortener.zaabinh.id.vn
+      OWNER_COOKIE_SECURE: "true"
   frontend:
     restart: unless-stopped
     ports: !override

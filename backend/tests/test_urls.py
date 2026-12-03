@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from app.db.models import Url
+from conftest import TEST_OWNER_HASH
 
 
 def payload(**overrides):
@@ -53,7 +54,7 @@ def test_expired_response_is_inactive(client, db):
 
 def test_pagination_is_ordered_by_creation_time(client, db):
     now = datetime.now(timezone.utc)
-    db.add_all([Url(short_code=f"page{i}", original_url="https://example.com", created_at=now+timedelta(seconds=i), expires_at=now+timedelta(days=1)) for i in range(5)])
+    db.add_all([Url(short_code=f"page{i}", owner_token_hash=TEST_OWNER_HASH, original_url="https://example.com", created_at=now+timedelta(seconds=i), expires_at=now+timedelta(days=1)) for i in range(5)])
     db.commit()
     assert [row["short_code"] for row in client.get("/api/urls?limit=2&offset=1").json()] == ["page3", "page2"]
     for query in ["limit=101", "limit=0", "offset=-1"]:

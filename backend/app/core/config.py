@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     BASE_URL: str = "http://127.0.0.1:8000"
     REDIS_URL: str
     cache_ttl_seconds: int = Field(default=3600, ge=0)
+    owner_cookie_secure: bool = True
+    owner_cookie_max_age_seconds: int = Field(default=180 * 24 * 3600, ge=60)
 
     # Danh sách các origin được phép cấu hình qua biến môi trường (phân cách bằng dấu phẩy)
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"

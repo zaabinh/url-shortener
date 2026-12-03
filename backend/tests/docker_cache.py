@@ -16,6 +16,7 @@ from smoke_api import request
 
 class DockerCase(unittest.TestCase):
     def setUp(self):
+        self.assertEqual(request("POST", "/api/session")[0], 204)
         self.engine = create_engine(os.environ["DATABASE_URL"])
         self.cache = redis.Redis.from_url(
             os.environ["REDIS_URL"], decode_responses=True,

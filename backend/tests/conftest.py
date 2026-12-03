@@ -1,8 +1,12 @@
 import os
+from hashlib import sha256
 
 # Tests never load or mutate the developer's PostgreSQL/Redis databases.
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["REDIS_URL"] = ""
+os.environ["OWNER_COOKIE_SECURE"] = "true"
+TEST_OWNER_TOKEN = "a" * 43
+TEST_OWNER_HASH = sha256(TEST_OWNER_TOKEN.encode()).hexdigest()
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,7 +42,9 @@ def client(db):
             raise
     app.dependency_overrides[get_db] = override_db
     try:
-        with TestClient(app) as test_client:
+        with TestClient(app, base_url="https://testserver") as test_client:
+            test_client.cookies.set("__Host-urlshortener_owner", TEST_OWNER_TOKEN, domain="testserver.local", path="/")
+            assert test_client.post("/api/session").status_code == 204
             yield test_client
     finally:
         app.dependency_overrides.clear()

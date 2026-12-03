@@ -2,6 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $DemoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $script:DemoStep = 0
+$script:DemoSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 
 function Invoke-DemoStep([string]$Title, [scriptblock]$Action) {
     $script:DemoStep++
@@ -35,11 +36,12 @@ function Get-DemoStatus([string]$Url) {
 }
 
 function New-DemoUrl([int]$Seconds = 86400) {
+    Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/session" -WebSession $script:DemoSession | Out-Null
     $payload = @{
         original_url = 'https://example.com/docker-seminar'
         expires_at = [DateTimeOffset]::UtcNow.AddSeconds($Seconds).ToString('o')
     } | ConvertTo-Json
-    Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/urls" -ContentType 'application/json' -Body $payload
+    Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/urls" -WebSession $script:DemoSession -ContentType 'application/json' -Body $payload
 }
 
 function Invoke-DemoSql([string]$Sql) {

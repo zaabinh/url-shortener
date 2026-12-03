@@ -7,6 +7,63 @@ async function loadApi(tag) {
     return import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#${tag}`);
 }
 
+test('concurrent list and create share cookie initialization; delete sends the same credentials', async () => {
+    const originalFetch = globalThis.fetch;
+    const api = await loadApi('shared-session');
+    let release;
+    const bootstrap = new Promise((resolve) => { release = resolve; });
+    const calls = [];
+    globalThis.fetch = async (url, options) => {
+        calls.push(url);
+        assert.equal(options.credentials, 'include');
+        if (url.endsWith('/api/session')) {
+            assert.equal(options.method, 'POST');
+            await bootstrap;
+            return new Response(null, { status: 204 });
+        }
+        if (options.method === 'DELETE') return new Response(null, { status: 204 });
+        return new Response(JSON.stringify(options.method === 'POST' ? { short_code: 'owned' } : []));
+    };
+    const previousWindow = globalThis.window;
+    globalThis.window = { location: { origin: 'https://short.example' } };
+    try {
+        const listing = api.listUrls();
+        const creating = api.shortenUrl('https://example.com', new Date(Date.now() + 3_600_000).toISOString());
+        assert.equal(calls.length, 1);
+        release();
+        await Promise.all([listing, creating]);
+        await api.deleteUrl('owned');
+        assert.equal(calls.filter((url) => url.endsWith('/api/session')).length, 1);
+        assert.equal(calls.length, 4);
+    } finally {
+        release();
+        globalThis.fetch = originalFetch;
+        globalThis.window = previousWindow;
+    }
+});
+
+test('failed bootstrap can retry and a lost cookie gives an actionable create error', async () => {
+    const originalFetch = globalThis.fetch;
+    const api = await loadApi('retry-session');
+    let attempts = 0;
+    globalThis.fetch = async (url) => {
+        if (url.endsWith('/api/session')) {
+            attempts += 1;
+            return new Response(null, { status: attempts === 1 ? 503 : 204 });
+        }
+        return new Response(null, { status: 401 });
+    };
+    try {
+        await assert.rejects(api.listUrls(), /could not load URLs/i);
+        const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+        await assert.rejects(api.shortenUrl('https://example.com', expiresAt), /allow cookies/i);
+        await assert.rejects(api.shortenUrl('https://example.com', expiresAt), /allow cookies/i);
+        assert.equal(attempts, 3);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
+
 test('create and list use the API redirect path and backend expiration field', async () => {
     const previousBase = process.env.NEXT_PUBLIC_API_BASE_URL;
     const originalFetch = globalThis.fetch;
@@ -15,6 +72,8 @@ test('create and list use the API redirect path and backend expiration field', a
         const api = await loadApi('automatic');
         const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
         globalThis.fetch = async (url, options) => {
+            assert.equal(options.credentials, 'include');
+            if (url.endsWith('/api/session')) return new Response(null, { status: 204 });
             assert.equal(url, 'https://short.example/api/urls');
             assert.equal(options.method, 'POST');
             assert.deepEqual(JSON.parse(options.body), {
@@ -24,6 +83,7 @@ test('create and list use the API redirect path and backend expiration field', a
         };
         assert.equal(await api.shortenUrl('https://example.com', expiresAt), 'https://short.example/abc123');
         globalThis.fetch = async (url, options) => {
+            assert.equal(options.credentials, 'include');
             assert.equal(url, 'https://short.example/api/urls?limit=32&offset=0');
             return new Response(JSON.stringify([{ short_code: 'abc123', expires_at: expiresAt }]));
         };
@@ -48,6 +108,7 @@ test('custom short codes are trimmed and blank codes are omitted', async () => {
         const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
         const bodies = [];
         globalThis.fetch = async (_url, options) => {
+            if (_url.endsWith('/api/session')) return new Response(null, { status: 204 });
             bodies.push(JSON.parse(options.body));
             return new Response(JSON.stringify({
                 short_code: bodies.length === 1 ? 'myCode' : 'generated',
@@ -75,7 +136,7 @@ test('custom short-code conflicts return a safe actionable message', async () =>
     try {
         const api = await loadApi('conflict');
         const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
-        globalThis.fetch = async () => new Response(JSON.stringify({
+        globalThis.fetch = async (url) => url.endsWith('/api/session') ? new Response(null, { status: 204 }) : new Response(JSON.stringify({
             detail: 'internal database details',
         }), { status: 409 });
         await assert.rejects(

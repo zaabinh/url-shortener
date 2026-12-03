@@ -13,11 +13,12 @@ from app.db import database
 from app.db.models import Url
 from app.schemas.url import UrlCreate
 from app.services import cache_service, url_service
+from conftest import TEST_OWNER_HASH
 
 
 
 def seed(db, code="taken", expiration=None):
-    url = Url(short_code=code, original_url="https://example.com/original",
+    url = Url(short_code=code, owner_token_hash=TEST_OWNER_HASH, original_url="https://example.com/original",
               expires_at=expiration or datetime.now(timezone.utc) + timedelta(days=1))
     db.add(url)
     db.commit()
@@ -28,7 +29,7 @@ def test_collision_retries_and_succeeds(db, monkeypatch):
     seed(db)
     codes = iter(["taken", "fresh-code"])
     monkeypatch.setattr(url_service, "generate_short_code", lambda _: next(codes))
-    created = url_service.create_short_url(db, UrlCreate(original_url="https://example.com/new"))
+    created = url_service.create_short_url(db, UrlCreate(original_url="https://example.com/new"), TEST_OWNER_HASH)
     assert created.short_code == "fresh-code"
     assert len(list(db.scalars(select(Url)))) == 2
 
@@ -55,7 +56,7 @@ def test_reserved_generated_code_consumes_an_attempt(db, monkeypatch):
         return code
 
     monkeypatch.setattr(url_service, "generate_short_code", generate)
-    created = url_service.create_short_url(db, UrlCreate(original_url="https://example.com"))
+    created = url_service.create_short_url(db, UrlCreate(original_url="https://example.com"), TEST_OWNER_HASH)
     assert created.short_code == "freshcode"
     assert generated == ["api", "freshcode"]
 
@@ -66,6 +67,7 @@ def test_custom_code_does_not_call_generator(db, monkeypatch):
     created = url_service.create_short_url(
         db,
         UrlCreate(original_url="https://example.com", short_code="chosenCode"),
+        TEST_OWNER_HASH,
     )
     assert created.short_code == "chosenCode"
     generator.assert_not_called()
@@ -75,7 +77,7 @@ def test_non_collision_integrity_error_is_not_retried():
     db = MagicMock()
     db.commit.side_effect = IntegrityError("INSERT", {}, sqlite3.IntegrityError("NOT NULL constraint failed: urls.original_url"))
     with pytest.raises(IntegrityError):
-        url_service.create_short_url(db, UrlCreate(original_url="https://example.com"))
+        url_service.create_short_url(db, UrlCreate(original_url="https://example.com"), TEST_OWNER_HASH)
     db.commit.assert_called_once()
     db.rollback.assert_called_once()
 

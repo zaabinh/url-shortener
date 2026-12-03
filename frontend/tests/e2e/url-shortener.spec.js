@@ -4,6 +4,9 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:8080';
+test.beforeEach(async ({ page }) => {
+    await page.route('**/api/session', (route) => route.fulfill({ status: 204 }));
+});
 
 function makeUrl(shortCode, overrides = {}) {
     return {
@@ -423,7 +426,7 @@ test('rejects a non-array list response with a TypeError', async () => {
     try {
         const source = await readFile(path.resolve(process.cwd(), 'lib/api.js'), 'utf8');
         const api = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-        globalThis.fetch = async () => new Response(JSON.stringify({ urls: [] }), {
+        globalThis.fetch = async (url) => url.endsWith('/api/session') ? new Response(null, { status: 204 }) : new Response(JSON.stringify({ urls: [] }), {
             headers: { 'Content-Type': 'application/json' },
         });
         await assert.rejects(api.listUrls(), {

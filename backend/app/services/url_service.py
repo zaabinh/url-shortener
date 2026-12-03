@@ -37,7 +37,7 @@ def _short_code_collision(error: IntegrityError) -> bool:
     return isinstance(original, sqlite3.IntegrityError) and str(original) == "UNIQUE constraint failed: urls.short_code"
 
 
-def create_short_url(db: Session, payload: UrlCreate) -> Url:
+def create_short_url(db: Session, payload: UrlCreate, owner_token_hash: str) -> Url:
     expiration = payload.expires_at or datetime.now(timezone.utc) + timedelta(days=30)
     custom_code = payload.short_code
     attempts = 1 if custom_code is not None else MAX_ATTEMPTS
@@ -46,6 +46,7 @@ def create_short_url(db: Session, payload: UrlCreate) -> Url:
         if short_code.lower() in RESERVED_SHORT_CODES:
             continue
         url = Url(short_code=short_code,
+                  owner_token_hash=owner_token_hash,
                   original_url=str(payload.original_url),
                   created_at=datetime.now(timezone.utc), expires_at=_as_utc(expiration))
         db.add(url)
@@ -65,16 +66,17 @@ def create_short_url(db: Session, payload: UrlCreate) -> Url:
     raise CodeGenerationError("Could not allocate a short code")
 
 
-def list_urls(db: Session, limit: int = 20, offset: int = 0) -> list[Url]:
+def list_urls(db: Session, owner_token_hash: str, limit: int = 20, offset: int = 0) -> list[Url]:
     return list(db.scalars(
         select(Url)
+        .where(Url.owner_token_hash == owner_token_hash)
         .order_by(Url.created_at.desc(), Url.id.desc()).offset(offset).limit(limit)
     ))
 
 
-def delete_url(db: Session, short_code: str) -> bool:
+def delete_url(db: Session, short_code: str, owner_token_hash: str) -> bool:
     code = db.execute(
-        sql_delete(Url).where(Url.short_code == short_code)
+        sql_delete(Url).where(Url.short_code == short_code, Url.owner_token_hash == owner_token_hash)
         .returning(Url.short_code).execution_options(synchronize_session=False)
     ).scalar_one_or_none()
     db.commit()

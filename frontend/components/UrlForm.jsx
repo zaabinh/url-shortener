@@ -110,9 +110,25 @@ export default function UrlForm({ onCreated }) {
             return;
         }
         if (target === 'long' || mode === 'short') return;
+        let original = value.trim();
+        const hostWithPort = /^(?:localhost|[^/?#:\s]+\.[^/?#:\s]+):\d+(?=[/?#]|$)/i.test(original);
+        if (original && (!/^[a-z][a-z\d+.-]*:/i.test(original) || hostWithPort)) {
+            original = original.startsWith('//') ? `https:${original}` : `https://${original}`;
+        }
+        // Validate the normalized DOM value before React applies the state update.
+        const input = formRef.current.querySelector('#url');
+        input.value = original;
+        input.setCustomValidity('');
+        let destination;
+        try {
+            destination = new URL(original);
+            if (/[\s%]/.test(destination.hostname)) throw new TypeError('Invalid hostname');
+        } catch {
+            if (original) input.setCustomValidity('Enter a valid URL.');
+        }
+        setValue(original);
         if (!formRef.current.reportValidity()) return;
-        const original = value.trim();
-        if (!['http:', 'https:'].includes(new URL(original).protocol)) {
+        if (!['http:', 'https:'].includes(destination.protocol)) {
             announce('Enter a URL starting with https:// or http://.', true);
             return;
         }
@@ -148,6 +164,7 @@ export default function UrlForm({ onCreated }) {
     }
 
     function handleInput(event) {
+        event.target.setCustomValidity('');
         const next = event.target.value;
         setValue(next);
         setMode(pair.current && next === pair.current.short ? 'short' : 'long');
@@ -262,7 +279,7 @@ export default function UrlForm({ onCreated }) {
     minimumExpiration.setMinutes(minimumExpiration.getMinutes() + 1);
 
     return (
-        <form ref={formRef} className="url-form" onSubmit={handleSubmit} onReset={resetForm} aria-busy={busy || undefined}>
+        <form ref={formRef} className="url-form" noValidate onSubmit={handleSubmit} onReset={resetForm} aria-busy={busy || undefined}>
             <label htmlFor="url">Paste your URL</label>
             <div ref={fieldSpaceRef} className="url-field-space">
                 <div
@@ -363,7 +380,7 @@ export default function UrlForm({ onCreated }) {
                 ))}
             </fieldset>
 
-            <p id="url-hint" className="url-hint">Pull the button left to shorten. Stretch it right to expand. Or click to switch.</p>
+            <p id="url-hint" className="url-hint">Links without a protocol use https://. Pull the button left to shorten. Stretch it right to expand. Or click to switch.</p>
             {mode === 'short' && pair.current?.short === value && (
                 <button
                     className={copied ? 'copy-button is-copied' : 'copy-button'}

@@ -99,6 +99,46 @@ test('creates a short URL and sends expiration in UTC', async ({ page }) => {
     expect(requests.creates[0].expires_at).toMatch(/Z$/);
 });
 
+for (const [entered, expected, submitWithEnter] of [
+    ['example.com/path?q=1#section', 'https://example.com/path?q=1#section', false],
+    ['www.example.com/path', 'https://www.example.com/path', true],
+    ['  example.com/path  ', 'https://example.com/path', false],
+    ['//example.com/path', 'https://example.com/path', false],
+    ['example.com:8443/path', 'https://example.com:8443/path', false],
+    ['http://example.com/path', 'http://example.com/path', false],
+    ['https://example.com/path', 'https://example.com/path', false],
+]) {
+    test(`normalizes URL ${entered.trim()} before shortening`, async ({ page }) => {
+        const { requests } = await mockApi(page);
+        await openForm(page, entered);
+        if (submitWithEnter) {
+            await page.getByLabel('Paste your URL').press('Enter');
+        } else {
+            await page.getByRole('button', { name: 'Shorten it!' }).click();
+        }
+        await expect(page.getByLabel('Paste your URL')).toHaveValue(`${BASE_URL}/code1`);
+        expect(requests.creates).toHaveLength(1);
+        expect(requests.creates[0].original_url).toBe(expected);
+        await page.getByRole('button', { name: 'Expand it!' }).click();
+        await expect(page.getByLabel('Paste your URL')).toHaveValue(expected);
+    });
+}
+
+for (const entered of ['', 'ftp://example.com/file', 'javascript:alert(1)']) {
+    test(`does not shorten an empty or unsupported URL: ${entered || 'empty'}`, async ({ page }) => {
+        const { requests } = await mockApi(page);
+        await openForm(page, entered);
+        await page.getByRole('button', { name: 'Shorten it!' }).click();
+        expect(requests.creates).toHaveLength(0);
+        await expect(page.getByLabel('Paste your URL')).toHaveValue(entered);
+        if (entered) {
+            await expect(page.locator('#url-status')).toContainText('https:// or http://');
+        } else {
+            expect(await page.locator('#url').evaluate((input) => input.validity.valueMissing)).toBe(true);
+        }
+    });
+}
+
 for (const clipboardMode of ['available', 'missing', 'denied', 'blocked']) {
     test(`copies the short URL with clipboard ${clipboardMode}`, async ({ page }) => {
         await page.addInitScript((mode) => {
@@ -146,8 +186,13 @@ test('does not send an invalid URL', async ({ page }) => {
     await setFutureExpiration(page);
     await page.getByRole('button', { name: 'Shorten it!' }).click();
 
-    expect(await page.locator('#url').evaluate((input) => input.validity.typeMismatch)).toBe(true);
+    expect(await page.locator('#url').evaluate((input) => input.validity.valid)).toBe(false);
     expect(requests.creates).toHaveLength(0);
+
+    await page.getByLabel('Paste your URL').fill('example.com/corrected');
+    await page.getByRole('button', { name: 'Shorten it!' }).click();
+    await expect(page.getByLabel('Paste your URL')).toHaveValue(`${BASE_URL}/code1`);
+    expect(requests.creates[0].original_url).toBe('https://example.com/corrected');
 });
 
 test('creates a custom code and resets it', async ({ page }) => {

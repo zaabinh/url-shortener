@@ -99,6 +99,46 @@ test('creates a short URL and sends expiration in UTC', async ({ page }) => {
     expect(requests.creates[0].expires_at).toMatch(/Z$/);
 });
 
+for (const clipboardMode of ['available', 'missing', 'denied', 'blocked']) {
+    test(`copies the short URL with clipboard ${clipboardMode}`, async ({ page }) => {
+        await page.addInitScript((mode) => {
+            window.copyAttempts = [];
+            Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: mode === 'missing' ? undefined : {
+                    writeText: async (text) => {
+                        if (mode !== 'available') throw new DOMException('Denied', 'NotAllowedError');
+                        window.copyAttempts.push(text);
+                    },
+                },
+            });
+            const execCommand = document.execCommand.bind(document);
+            document.execCommand = (command) => {
+                const field = document.activeElement;
+                const copied = mode === 'blocked' ? false : execCommand(command);
+                if (copied) window.copyAttempts.push(field.value.slice(field.selectionStart, field.selectionEnd));
+                return copied;
+            };
+        }, clipboardMode);
+        await mockApi(page);
+        await openForm(page);
+        await page.getByRole('button', { name: 'Shorten it!' }).click();
+        const copyButton = page.getByRole('button', { name: 'Copy short URL' });
+        await copyButton.click();
+
+        if (clipboardMode === 'blocked') {
+            await expect(page.locator('#url-status')).toContainText('Select and copy');
+            await expect(copyButton).toHaveText('Copy short URL');
+            await expect(page.getByLabel('Paste your URL')).toBeFocused();
+            expect(await page.evaluate(() => window.copyAttempts)).toEqual([]);
+        } else {
+            await expect(page.getByRole('button', { name: '✓ Copied!' })).toBeVisible();
+            expect(await page.evaluate(() => window.copyAttempts)).toEqual([`${BASE_URL}/code1`]);
+        }
+        await expect(page.locator('textarea')).toHaveCount(0);
+    });
+}
+
 test('does not send an invalid URL', async ({ page }) => {
     const { requests } = await mockApi(page);
     await page.goto('/');

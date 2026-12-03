@@ -62,11 +62,39 @@ export default function UrlForm({ onCreated }) {
         if (!shortUrl || value !== shortUrl) return;
 
         try {
-            await navigator.clipboard.writeText(shortUrl);
+            let copiedToClipboard = false;
+            if (navigator.clipboard?.writeText) {
+                try {
+                    await navigator.clipboard.writeText(shortUrl);
+                    copiedToClipboard = true;
+                } catch {
+                    // A denied Clipboard API may still allow copying from a selected field.
+                }
+            }
+            if (!copiedToClipboard) {
+                // shortcut: legacy copy supports HTTP demos; prefer Clipboard API once HTTPS is available.
+                const previousFocus = document.activeElement;
+                const field = document.createElement('textarea');
+                field.value = shortUrl;
+                field.readOnly = true;
+                field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+                document.body.appendChild(field);
+                try {
+                    field.focus({ preventScroll: true });
+                    field.select();
+                    if (!document.execCommand('copy')) throw new Error('Copy was blocked');
+                } finally {
+                    field.remove();
+                    previousFocus?.focus({ preventScroll: true });
+                }
+            }
             setCopied(true);
             announce('Short URL copied to clipboard.');
         } catch {
             setCopied(false);
+            const input = formRef.current.querySelector('#url');
+            input.focus({ preventScroll: true });
+            input.select();
             announce('Could not access clipboard. Select and copy the short URL from the field.', true);
         }
     }

@@ -41,11 +41,11 @@ chung cho zaabinh.id.vn. Cloudflare dùng Full (strict), bypass cache cho `/api/
 health và redirect. Frontend/API dùng chung domain để Safari không phụ thuộc
 cookie bên thứ ba.
 
-Sau khi thay đổi được push lên main, chạy bằng user deploy:
+Sau khi thay đổi được push lên master, chạy bằng user deploy:
 
 ```bash
 cd /home/deploy/url-shortener
-git pull --ff-only origin main
+git pull --ff-only origin master
 docker compose -f compose.yaml -f compose.override.yaml config --quiet
 docker compose -f compose.yaml -f compose.override.yaml up -d --build --wait --wait-timeout 300
 docker compose -f compose.yaml -f compose.override.yaml logs --tail=60 backend

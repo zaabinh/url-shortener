@@ -38,7 +38,7 @@ jobs:
         run: docker compose down -v --remove-orphans
   deploy:
     needs: smoke
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 

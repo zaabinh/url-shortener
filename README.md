@@ -1,5 +1,10 @@
 # URL Shortener
 
+Create short links with custom codes, automatic `https://` for bare URLs, expiration,
+click counts, and a private management list for each browser without signing in.
+
+Live site: <https://urlshortener.zaabinh.id.vn>. The deployment branch is **`master`**.
+
 Docker seminar: [learning guide](docker_integration.md),
 [English checkpoint report](docs/seminar-checkpoints.md), and
 [PowerShell demos with presentation pauses](scripts/seminar/README.md).
@@ -16,7 +21,35 @@ volume, and disposable Redis. `GET /{code}` redirects; URL management uses
 Phase-0 reset previews by default; `-Apply -DeleteData` explicitly erases seminar
 database data. See the demo guide before resetting.
 
-Local application using Next.js, FastAPI and PostgreSQL. Create short URLs with an optional custom code, redirect, count clicks, set expiration, and browse recent links. Redis caching is optional.
+The application uses Next.js, FastAPI and PostgreSQL, with optional Redis caching.
+
+## Production deployment and CI/CD
+
+Pushes and pull requests run application checks and Docker smoke tests. A push to
+`master` deploys its exact commit to Vultr after the Docker smoke job succeeds.
+Application checks in `ci.yml` run independently of the deploy job.
+
+The server checkout is `/home/deploy/url-shortener`, using **`compose.yaml` +
+`compose.override.yaml`**. Host Nginx serves the HTTPS domain and proxies to the
+frontend at `127.0.0.1:8080`; frontend Nginx forwards API and redirect requests to
+the backend. PostgreSQL and Redis stay on the internal Docker network.
+
+Production requires `OWNER_COOKIE_SECURE=true` in the root Compose `.env`, and
+these values in `services.backend.environment` of the server override:
+
+```yaml
+BASE_URL: https://urlshortener.zaabinh.id.vn
+CORS_ORIGINS: https://urlshortener.zaabinh.id.vn
+OWNER_COOKIE_SECURE: "true"
+```
+
+The backend migrates the ownership column/index before starting. Existing links
+retain their redirect behavior; legacy links are hidden from personal lists.
+Local HTTP Compose defaults to `OWNER_COOKIE_SECURE=false`.
+
+See [ownership and rollout commands](docs/ANONYMOUS_OWNERSHIP.md) and the
+[shared Vultr server guide](docs/VULTR_SHARED_SERVER_DEPLOYMENT.md) for SSH,
+GitHub Actions secrets, Cloudflare, and hosting alongside Finance Manager.
 
 ## Requirements
 
@@ -125,14 +158,15 @@ Browser tests intercept API requests. Build with a same-origin API; Playwright s
 
 ```powershell
 cd frontend
-npm exec --no -- playwright install chromium
+npm exec --no -- playwright install chromium webkit
 node -e "const r=require('node:child_process').spawnSync(process.execPath,['node_modules/next/dist/bin/next','build'],{stdio:'inherit',env:{...process.env,NEXT_PUBLIC_API_BASE_URL:''}});process.exit(r.status??1)"
 npm run test:e2e
+npm run test:e2e -- responsive.spec.js --browser=webkit
 ```
 
 On macOS/Linux use .venv/bin/python and `NEXT_PUBLIC_API_BASE_URL='' npm run build`.
 
-See the [test catalog](docs/test/README.md), [database design](docs/DATABASE_DESIGN.md), [backend fixes](docs/BACKEND_FIXES.md), and the [Docker seminar walkthrough](docker_integration.md). Docker work continues on feature/docker, starting at seminar/00-local; use scripts/switch-tag.ps1 to select an existing checkpoint. Docker files are introduced at their respective stages; the baseline runs locally.
+See the [test catalog](docs/test/README.md), [database design](docs/DATABASE_DESIGN.md), [backend fixes](docs/BACKEND_FIXES.md), and the [Docker seminar walkthrough](docker_integration.md). The current application and deployment live on `master`. Use scripts/switch-tag.ps1 to select historical seminar checkpoints; those checkpoints describe the application at their respective stages.
 
 ## Updating dependency locks
 

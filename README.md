@@ -16,7 +16,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/09-redis
 ```
 
 The stack contains a static Next.js/Nginx frontend, FastAPI, PostgreSQL with a named
-volume, and disposable Redis. `GET /{code}` redirects; URL management uses
+volume, and disposable Redis. New links redirect through `GET /u/{owner_id}/{code}`;
+existing `GET /{code}` aliases stay valid. URL management uses
 `/api/urls`. Git checkpoints run from `seminar/00-local` to `seminar/11-final`.
 Phase-0 reset previews by default; `-Apply -DeleteData` explicitly erases seminar
 database data. See the demo guide before resetting.
@@ -43,7 +44,7 @@ CORS_ORIGINS: https://urlshortener.zaabinh.id.vn
 OWNER_COOKIE_SECURE: "true"
 ```
 
-The backend migrates the ownership column/index before starting. Existing links
+The backend migrates ownership and per-owner short-code uniqueness before starting. Existing links
 retain their redirect behavior; legacy links are hidden from personal lists.
 Local HTTP Compose defaults to `OWNER_COOKIE_SECURE=false`.
 
@@ -111,9 +112,15 @@ Swagger: <http://localhost:8000/docs>.
 | POST | /api/urls | 201; accepts original_url, optional expires_at and optional short_code |
 | GET | /api/urls?limit=20&offset=0 | This browser's links, newest first; limit 1-100; no cookie returns [] |
 | GET | /{short_code} | 302; missing 404, expired 410 |
+| GET | /u/{owner_id}/{short_code} | Public redirect for a new owner-scoped link; missing 404, expired 410 |
 | DELETE | /api/urls/{short_code} | 204; missing or owned by another browser returns 404 |
 
-Only HTTP/HTTPS destinations up to 2048 characters are accepted. A custom short code is trimmed, case-sensitive, and must contain 1-32 ASCII letters or digits; `api`, `app`, `docs`, and `redoc` are reserved. Blank input generates a random code, while an existing code returns 409. Explicit expiration must include a timezone and be in the future; omitted expiration defaults to 30 days. Clicks increase only on successful redirects. Redis errors fall back to PostgreSQL; database failures return 503.
+Only HTTP/HTTPS destinations up to 2048 characters are accepted. A custom short code is trimmed, case-sensitive, and must contain 1-32 ASCII letters or digits; `api`, `app`, `docs`, and `redoc` are reserved. Blank input generates a random code. The unique key is `(owner_token_hash, short_code)`: a duplicate in the same browser returns 409, while different browsers may reuse the same code. Explicit expiration must include a timezone and be in the future; omitted expiration defaults to 30 days. Clicks increase only on successful redirects. Redis errors fall back to PostgreSQL; database failures return 503.
+
+Create/list responses include `short_path`; use that path to construct shared links.
+New links use `/u/{owner_id}/{short_code}` with a public namespace distinct from
+the private cookie. Old links retain `/short_code`. Redis keys include the full
+redirect path so equal short codes from different owners never share cache entries.
 
 Backend reads backend/.env. Process environment variables override file values.
 
@@ -121,7 +128,7 @@ URL management requires the cookie from `POST /api/session` (create without it r
 The frontend initializes it automatically and includes credentials with API requests.
 Ownership lasts 180 days after the last session initialization; clearing cookies or
 switching browsers loses management access. Shared redirect links stay public.
-Legacy links remain usable but are hidden from personal lists and cannot be claimed.
+Unclaimed links created before anonymous ownership stay usable but remain hidden from personal lists and cannot be claimed.
 See [ownership and server rollout](docs/ANONYMOUS_OWNERSHIP.md) for HTTPS configuration.
 
 | Variable | Purpose |

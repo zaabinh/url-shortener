@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 $DemoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $script:DemoStep = 0
 $script:DemoSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$script:DemoUrls = @{}
 
 function Invoke-DemoStep([string]$Title, [scriptblock]$Action) {
     $script:DemoStep++
@@ -41,7 +42,18 @@ function New-DemoUrl([int]$Seconds = 86400) {
         original_url = 'https://example.com/docker-seminar'
         expires_at = [DateTimeOffset]::UtcNow.AddSeconds($Seconds).ToString('o')
     } | ConvertTo-Json
-    Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/urls" -WebSession $script:DemoSession -ContentType 'application/json' -Body $payload
+    $created = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/urls" -WebSession $script:DemoSession -ContentType 'application/json' -Body $payload
+    $script:DemoUrls[$created.short_code] = $created
+    return $created
+}
+
+function Get-DemoPath([string]$Code) {
+    if (-not $script:DemoUrls.ContainsKey($Code)) { throw 'Create this demo URL in the current session first.' }
+    return $script:DemoUrls[$Code].short_path
+}
+
+function Get-DemoCacheKey([string]$Code) {
+    return 'url:' + (Get-DemoPath $Code).TrimStart('/')
 }
 
 function Invoke-DemoSql([string]$Sql) {
@@ -54,7 +66,9 @@ function Invoke-DemoSql([string]$Sql) {
 
 function Get-DemoClicks([string]$Code) {
     if ($Code -cnotmatch '^[A-Za-z0-9]{1,32}$') { throw 'Invalid short code in SQL check.' }
-    [int](Invoke-DemoSql "SELECT click_count FROM urls WHERE short_code='$Code';")
+    $rowId = $script:DemoUrls[$Code].id
+    if ($rowId -notmatch '^[a-fA-F0-9-]{36}$') { throw 'Invalid demo row ID.' }
+    [int](Invoke-DemoSql "SELECT click_count FROM urls WHERE id='$rowId';")
 }
 
 function Wait-DemoRedis {

@@ -17,8 +17,6 @@ class Url(Base):
 
     short_code = Column(
         String(32),
-        unique=True,
-        index=True,
         nullable=False,
     )
 
@@ -41,4 +39,18 @@ class Url(Base):
 
     # NULL belongs to legacy data; it is never visible in a browser's management list.
     owner_token_hash = Column(String(64), nullable=True)
-    __table_args__ = (Index("ix_urls_owner_created_id", owner_token_hash, created_at.desc(), id.desc()),)
+    owner_public_id = Column(String(32), nullable=True)
+    # Existing shared /code links retain an explicit alias after migration.
+    legacy_code = Column(String(32), nullable=True)
+    __table_args__ = (
+        Index("uq_urls_owner_shortcode", owner_token_hash, short_code, unique=True),
+        Index("uq_urls_public_shortcode", owner_public_id, short_code, unique=True),
+        Index("uq_urls_legacy_code", legacy_code, unique=True),
+        Index("ix_urls_owner_created_id", owner_token_hash, created_at.desc(), id.desc()),
+    )
+
+    @property
+    def short_path(self) -> str:
+        if self.legacy_code:
+            return f"/{self.legacy_code}"
+        return f"/u/{self.owner_public_id}/{self.short_code}"

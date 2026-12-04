@@ -9,6 +9,7 @@ for (const width of [320, 360, 375, 390, 414, 568, 768, 844, 1024]) {
         await page.route('**/api/session', (route) => route.fulfill({ status: 204 }));
         await page.route('**/api/urls**', (route) => route.fulfill({ json: [{
             short_code: 'a'.repeat(32),
+            short_path: `/u/${'b'.repeat(32)}/${'a'.repeat(32)}`,
             original_url: `https://example.com/${'long-path'.repeat(45)}`,
             expires_at: '2099-12-31T23:59:00Z', click_count: 123456789,
         }] }));

@@ -5,19 +5,22 @@ PostgreSQL is the source of truth. backend/app/db/models.py defines a single url
 | Column | Type | Constraints/default |
 |---|---|---|
 | id | UUID | Primary key; Python uuid4 |
-| short_code | VARCHAR(32) | NOT NULL, unique index |
+| short_code | VARCHAR(32) | NOT NULL; unique with owner_token_hash |
 | original_url | VARCHAR(2048) | NOT NULL |
 | click_count | INTEGER | NOT NULL; ORM default 0 |
 | created_at | TIMESTAMPTZ | Server default NOW(); nullable for legacy records |
 | expires_at | TIMESTAMPTZ | NOT NULL |
+| owner_token_hash | VARCHAR(64) | Private ownership hash; NULL for unclaimed legacy links |
+| owner_public_id | VARCHAR(32) | Public namespace for /u/{owner_id}/{short_code} |
+| legacy_code | VARCHAR(32) | Nullable unique alias preserving old /short_code links |
 
-UUID and click_count defaults run through the ORM; raw SQL inserts must supply those values. Initialize a new database using Base.metadata.create_all as described in README. This does not migrate existing tables.
+UUID and click_count defaults run through the ORM; raw SQL inserts must supply those values. Run python -m app.db.migrate to initialize or migrate the schema. The repeatable migration removes global short_code uniqueness, preserves existing aliases, and creates unique indexes for owner/code, public namespace/code and legacy aliases.
 
 ## URL lifecycle
 
 Only HTTP/HTTPS destinations up to 2048 characters are accepted. Explicit expires_at must include a timezone and be in the future; omitted expiration defaults to 30 days. Times are normalized to UTC. Legacy naive timestamps are treated as UTC when evaluating expiration.
 
-Multiple links may share a destination. Short codes are case-sensitive and unique. On code collision, creation rolls back and retries up to 10 times. Other integrity failures are not retried as collisions.
+Multiple links may share a destination. Short codes are case-sensitive and unique within an owner; different owners may reuse the same code with different public namespaces. On code collision, creation rolls back and retries up to 10 times. Other integrity failures are not retried as collisions.
 
 Redirects at /api/urls/{short_code} use a conditional UPDATE with RETURNING to check expiration, increment clicks and retrieve the destination. Missing links return 404; expired links return 410 without increasing clicks. SQL increments avoid lost concurrent updates.
 

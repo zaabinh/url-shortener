@@ -67,7 +67,7 @@ def test_create_custom_short_code(client):
     ))
     assert result.status_code == 201
     assert result.json()["short_code"] == "myLink2026"
-    redirect = client.get("/myLink2026", follow_redirects=False)
+    redirect = client.get(result.json()["short_path"], follow_redirects=False)
     assert redirect.status_code == 302
     assert redirect.headers["location"] == "https://example.com/long"
 
@@ -113,7 +113,7 @@ def test_custom_codes_are_case_sensitive(client):
     assert client.post("/api/urls", json=payload(short_code="MyCode")).status_code == 201
 
 
-def test_expired_custom_code_is_still_reserved(client, db):
+def test_unowned_expired_code_does_not_reserve_an_owners_namespace(client, db):
     db.add(Url(
         short_code="expiredCode",
         original_url="https://example.com/old",
@@ -121,4 +121,4 @@ def test_expired_custom_code_is_still_reserved(client, db):
     ))
     db.commit()
     response = client.post("/api/urls", json=payload(short_code="expiredCode"))
-    assert response.status_code == 409
+    assert response.status_code == 201

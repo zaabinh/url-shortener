@@ -7,6 +7,30 @@ async function loadApi(tag) {
     return import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#${tag}`);
 }
 
+test('create and list retain scoped paths and reject unsafe response paths', async () => {
+    const originalFetch = globalThis.fetch;
+    const previousBase = process.env.NEXT_PUBLIC_API_BASE_URL;
+    process.env.NEXT_PUBLIC_API_BASE_URL = 'https://short.example';
+    const api = await loadApi('scoped-paths');
+    const path = `/u/${'a'.repeat(32)}/shared`;
+    try {
+        globalThis.fetch = async (url, options) => {
+            if (url.endsWith('/api/session')) return new Response(null, { status: 204 });
+            const row = { short_code: 'shared', short_path: path };
+            return new Response(JSON.stringify(options.method === 'POST' ? row : [row]));
+        };
+        assert.equal(await api.shortenUrl('https://example.com', new Date(Date.now() + 3600000).toISOString()), `https://short.example${path}`);
+        assert.equal((await api.listUrls())[0].short_url, `https://short.example${path}`);
+        for (const unsafe of ['//evil.example/shared', 'https://evil.example/shared', '/u/../shared', '/different', `${path}?next=evil`]) {
+            assert.throws(() => api.getShortUrl('shared', unsafe), /invalid short URL path/);
+        }
+    } finally {
+        globalThis.fetch = originalFetch;
+        if (previousBase === undefined) delete process.env.NEXT_PUBLIC_API_BASE_URL;
+        else process.env.NEXT_PUBLIC_API_BASE_URL = previousBase;
+    }
+});
+
 test('concurrent list and create share cookie initialization; delete sends the same credentials', async () => {
     const originalFetch = globalThis.fetch;
     const api = await loadApi('shared-session');

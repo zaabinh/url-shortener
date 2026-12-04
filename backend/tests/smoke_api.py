@@ -33,6 +33,7 @@ def request(method, path, payload=None):
 class UrlSmokeTests(unittest.TestCase):
     def setUp(self):
         self.codes = []
+        self.paths = {}
         self.assertEqual(request("POST", "/api/session")[0], 204)
 
     def tearDown(self):
@@ -47,12 +48,13 @@ class UrlSmokeTests(unittest.TestCase):
         })
         self.assertEqual(status, 201, body)
         url = json.loads(body)
+        self.paths[url["short_code"]] = url["short_path"]
         self.codes.append(url["short_code"])
         return url["short_code"]
 
     def test_crud_redirect_and_clicks(self):
         code = self.create()
-        status, headers, _ = request("GET", f"/{code}")
+        status, headers, _ = request("GET", self.paths[code])
         self.assertEqual(status, 302)
         self.assertEqual(headers["Location"], "https://example.com/docker-seminar")
         status, _, body = request("GET", "/api/urls")
@@ -60,13 +62,13 @@ class UrlSmokeTests(unittest.TestCase):
         item = next(item for item in json.loads(body) if item["short_code"] == code)
         self.assertEqual(item["click_count"], 1)
         self.assertEqual(request("DELETE", f"/api/urls/{code}")[0], 204)
-        self.assertEqual(request("GET", f"/{code}")[0], 404)
+        self.assertEqual(request("GET", self.paths[code])[0], 404)
         self.codes.remove(code)
 
     def test_expiration(self):
         code = self.create(seconds=3)
         time.sleep(4)
-        self.assertEqual(request("GET", f"/{code}")[0], 410)
+        self.assertEqual(request("GET", self.paths[code])[0], 410)
 
 
 if __name__ == "__main__":

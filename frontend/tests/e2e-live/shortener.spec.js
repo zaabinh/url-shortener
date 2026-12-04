@@ -30,9 +30,11 @@ test('creates a URL, redirects and deletes it', async ({ page, request }) => {
         const created = await createdResponse;
         expect(created.status()).toBe(201);
 
-        code = (await created.json()).short_code;
+        const item = await created.json();
+        code = item.short_code;
         expect(code).toBe(customCode);
-        const shortUrl = `${api}/${code}`;
+        const shortUrl = `${api}${item.short_path}`;
+        expect(item.short_path).toMatch(/^\/u\/[a-f0-9]{32}\//);
 
         await expect(page.getByLabel('Paste your URL'))
             .toHaveValue(shortUrl);

@@ -6,6 +6,19 @@ from app.db.database import get_db
 
 router = APIRouter(tags=["redirect"])
 
+
+@router.get("/u/{owner_public_id}/{short_code}", response_class=RedirectResponse, status_code=302)
+def redirect_owned_url(
+    owner_public_id: str = Path(pattern=r"^[a-f0-9]{32}$"),
+    short_code: str = Path(min_length=1, max_length=32),
+    db: Session = Depends(get_db),
+):
+    destination, result_status = url_service.resolve_short_code(db, short_code, owner_public_id)
+    if result_status != 302:
+        raise HTTPException(result_status, "URL has expired" if result_status == 410 else "Short URL not found",
+                            headers={"Cache-Control": "no-store"})
+    return RedirectResponse(destination, status_code=302, headers={"Cache-Control": "no-store"})
+
 @router.get(
     "/{short_code}", response_class=RedirectResponse, status_code=302,
     responses={

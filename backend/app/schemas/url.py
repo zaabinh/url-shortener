@@ -51,6 +51,7 @@ class UrlResponse(BaseModel):
     id: uuid.UUID
     original_url: str
     short_code: str
+    short_path: str
     click_count: int
     created_at: datetime | None = None
     expires_at: datetime

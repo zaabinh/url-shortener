@@ -4,6 +4,15 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:8080';
+
+test('shows and opens the owner-scoped path returned by the API', async ({ page }) => {
+    const path = `/u/${'b'.repeat(32)}/shared`;
+    await mockApi(page, [makeUrl('shared', { short_path: path })]);
+    await page.goto('/');
+    const link = page.getByRole('link', { name: `${BASE_URL}${path}`, exact: true });
+    await expect(link).toHaveAttribute('href', `${BASE_URL}${path}`);
+    await expect(page.getByRole('link', { name: 'Go to https://example.com/long-link' })).toHaveAttribute('href', `${BASE_URL}${path}`);
+});
 test.beforeEach(async ({ page }) => {
     await page.route('**/api/session', (route) => route.fulfill({ status: 204 }));
 });

@@ -23,6 +23,8 @@ class DockerCase(unittest.TestCase):
             socket_connect_timeout=1, socket_timeout=1,
         )
         self.codes = []
+        self.paths = {}
+        self.ids = {}
         self.addCleanup(self.engine.dispose)
         self.addCleanup(self.cache.close)
         self.addCleanup(self.cleanup_urls)
@@ -38,18 +40,21 @@ class DockerCase(unittest.TestCase):
             "expires_at": expiry.isoformat(),
         })
         self.assertEqual(status, 201, body)
-        code = json.loads(body)["short_code"]
+        row = json.loads(body)
+        code = row["short_code"]
+        self.paths[code] = row["short_path"]
+        self.ids[code] = row["id"]
         self.codes.append(code)
         return code, expiry
 
     def clicks(self, code):
         with self.engine.connect() as connection:
             return connection.scalar(
-                text("SELECT click_count FROM urls WHERE short_code=:code"), {"code": code},
+                text("SELECT click_count FROM urls WHERE id=CAST(:id AS UUID)"), {"id": self.ids[code]},
             )
 
     def redirect(self, code):
-        status, headers, _ = request("GET", f"/{code}")
+        status, headers, _ = request("GET", self.paths[code])
         self.assertEqual(status, 302)
         self.assertEqual(headers["Location"], "https://example.com/docker-cache")
         self.assertEqual(headers["Cache-Control"], "no-store")
@@ -58,7 +63,7 @@ class DockerCase(unittest.TestCase):
 class RedisCacheTests(DockerCase):
     def test_miss_hit_and_delete_invalidation(self):
         code, _ = self.create()
-        key = f"url:{code}"
+        key = "url:" + self.paths[code].lstrip("/")
         self.assertEqual(self.cache.exists(key), 0)
         self.redirect(code)
         self.assertEqual(self.cache.get(key), "https://example.com/docker-cache")
@@ -69,23 +74,23 @@ class RedisCacheTests(DockerCase):
         self.assertEqual(self.clicks(code), 2)
         self.assertEqual(request("DELETE", f"/api/urls/{code}")[0], 204)
         self.assertEqual(self.cache.exists(key), 0)
-        self.assertEqual(request("GET", f"/{code}")[0], 404)
+        self.assertEqual(request("GET", self.paths[code])[0], 404)
 
     def test_expiration_does_not_increment_clicks(self):
         code, expiry = self.create(seconds=6)
         self.redirect(code)
-        self.assertGreater(self.cache.ttl(f"url:{code}"), 0)
-        self.assertLessEqual(self.cache.ttl(f"url:{code}"), 6)
+        self.assertGreater(self.cache.ttl("url:" + self.paths[code].lstrip("/")), 0)
+        self.assertLessEqual(self.cache.ttl("url:" + self.paths[code].lstrip("/")), 6)
         time.sleep(max(0, (expiry - datetime.now(timezone.utc)).total_seconds()) + 0.2)
-        self.assertEqual(request("GET", f"/{code}")[0], 410)
-        self.assertEqual(self.cache.exists(f"url:{code}"), 0)
+        self.assertEqual(request("GET", self.paths[code])[0], 410)
+        self.assertEqual(self.cache.exists("url:" + self.paths[code].lstrip("/")), 0)
         self.assertEqual(self.clicks(code), 1)
 
     def test_stale_cached_destination_is_rejected(self):
         code, _ = self.create()
-        self.cache.set(f"url:{code}", "https://example.com/stale", ex=60)
+        self.cache.set("url:" + self.paths[code].lstrip("/"), "https://example.com/stale", ex=60)
         self.redirect(code)
-        self.assertEqual(self.cache.get(f"url:{code}"), "https://example.com/docker-cache")
+        self.assertEqual(self.cache.get("url:" + self.paths[code].lstrip("/")), "https://example.com/docker-cache")
         self.assertEqual(self.clicks(code), 1)
 
 
@@ -98,7 +103,7 @@ class RedisFallbackTests(DockerCase):
         self.redirect(code)
         self.assertEqual(self.clicks(code), 2)
         self.assertEqual(request("DELETE", f"/api/urls/{code}")[0], 204)
-        self.assertEqual(request("GET", f"/{code}")[0], 404)
+        self.assertEqual(request("GET", self.paths[code])[0], 404)
 
 
 if __name__ == "__main__":

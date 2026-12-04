@@ -1,6 +1,6 @@
 # Hướng dẫn thêm short code tùy chọn và ô URL vừa nội dung
 
-Tài liệu ghi lại thiết kế và cách triển khai đã được áp dụng. Source hiện dùng route redirect `/{short_code}`; API tạo/list/xóa vẫn ở `/api/urls`.
+Tài liệu ghi lại thiết kế ban đầu. Source hiện dùng `/u/{owner_id}/{short_code}` cho link mới và unique `(owner_token_hash, short_code)`; link cũ giữ alias `/{short_code}`. API tạo/list/xóa vẫn ở `/api/urls`. Các đoạn mã bên dưới thuộc thiết kế trước ownership; xem [ownership hiện tại](ANONYMOUS_OWNERSHIP.md) trước khi áp dụng.
 
 ## 1. Quy ước trước khi sửa
 

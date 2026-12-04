@@ -18,7 +18,7 @@ from conftest import TEST_OWNER_HASH
 
 
 def seed(db, code="taken", expiration=None):
-    url = Url(short_code=code, owner_token_hash=TEST_OWNER_HASH, original_url="https://example.com/original",
+    url = Url(short_code=code, legacy_code=code, owner_token_hash=TEST_OWNER_HASH, original_url="https://example.com/original",
               expires_at=expiration or datetime.now(timezone.utc) + timedelta(days=1))
     db.add(url)
     db.commit()
@@ -82,7 +82,7 @@ def test_non_collision_integrity_error_is_not_retried():
     db.rollback.assert_called_once()
 
 
-@pytest.mark.parametrize("constraint,expected", [("ix_urls_short_code", True), ("urls_short_code_key", True), ("urls_pkey", False)])
+@pytest.mark.parametrize("constraint,expected", [("uq_urls_owner_shortcode", True), ("uq_urls_public_shortcode", True), ("urls_pkey", False)])
 def test_postgres_collision_classification(constraint, expected):
     error = IntegrityError("INSERT", {}, SimpleNamespace(sqlstate="23505", diag=SimpleNamespace(constraint_name=constraint)))
     assert url_service._short_code_collision(error) is expected

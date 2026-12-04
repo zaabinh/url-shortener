@@ -19,12 +19,20 @@ function ensureSession() {
     return sessionInitialization;
 }
 
-export function getShortUrl(shortCode) {
+export function getShortUrl(shortCode, shortPath) {
     if (typeof shortCode !== 'string' || !shortCode.trim()) {
         throw new TypeError('The service returned an invalid short code.');
     }
     const base = API_BASE_URL || window.location.origin;
-    const url = new URL(`${base.replace(/\/$/, '')}/${encodeURIComponent(shortCode)}`);
+    if (shortPath !== undefined && (
+        typeof shortPath !== 'string'
+        || !/^\/(?:u\/[a-f0-9]{32}\/)?[A-Za-z0-9]{1,32}$/.test(shortPath)
+        || !shortPath.endsWith(`/${shortCode}`)
+    )) {
+        throw new TypeError('The service returned an invalid short URL path.');
+    }
+    const path = shortPath ?? `/${encodeURIComponent(shortCode)}`;
+    const url = new URL(`${base.replace(/\/$/, '')}${path}`);
     if (!['http:', 'https:'].includes(url.protocol)) {
         throw new TypeError('The service returned an invalid URL.');
     }
@@ -115,7 +123,7 @@ export async function shortenUrl(originalUrl, expirationValue, shortCode = '') {
         throw new Error('The service returned an invalid response.');
     }
 
-    return getShortUrl(data?.short_code);
+    return getShortUrl(data?.short_code, data?.short_path);
 }
 
 export async function listUrls({ limit = 32, offset = 0 } = {}) {
@@ -138,7 +146,7 @@ export async function listUrls({ limit = 32, offset = 0 } = {}) {
     if (!Array.isArray(data)) {
         throw new TypeError('The URL list response must be a JSON array.');
     }
-    return data.map((url) => ({ ...url, short_url: getShortUrl(url.short_code) }));
+    return data.map((url) => ({ ...url, short_url: getShortUrl(url.short_code, url.short_path) }));
 }
 
 export async function deleteUrl(shortCode) {

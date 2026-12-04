@@ -15,9 +15,21 @@ Thời hạn cookie là 180 ngày, gia hạn khi mở lại trang. Xoá cookie, 
 vẫn hoạt động đến khi link hết hạn. Không có tài khoản nên không có khôi phục
 quyền quản lý. Không chia sẻ cookie hoặc đưa vào log.
 
-Link trước migration giữ owner NULL: vẫn redirect và đếm click nhưng không xuất
-hiện trong danh sách cá nhân, không thể tự nhận quyền sở hữu. Custom code vẫn
-duy nhất trên toàn hệ thống.
+Link từ trước khi có ownership giữ owner NULL: vẫn redirect và đếm click nhưng
+không xuất hiện trong danh sách cá nhân, không thể tự nhận quyền sở hữu.
+
+Unique key là `(owner_token_hash, short_code)`. Hai trình duyệt khác nhau có thể
+cùng tạo `abc`; trùng trong cùng trình duyệt trả 409. Link mới dùng
+`/u/{owner_id}/abc`. owner_id công khai được tạo từ hash có tiền tố riêng, tách
+khỏi cookie và hash credential trong database. API trả `short_path` cho create/list;
+frontend dùng đường dẫn này để copy, Go và hiển thị link.
+
+Migration thêm owner_public_id và legacy_code, bỏ unique toàn cục trên short_code,
+tạo unique index cho owner/code, public namespace/code và alias cũ. Mọi link tồn
+tại trước migration này giữ alias `/abc`, bao gồm các link đã có owner. Chỉ link
+mới dùng namespace; chạy lại migration không tự tạo alias cũ cho link mới. Link
+cũ của owner khác không chặn `abc` trong namespace của bạn. Cache, redirect,
+click và delete đều được tách theo đúng link.
 
 ## Vultr: compose.yaml + compose.override.yaml
 

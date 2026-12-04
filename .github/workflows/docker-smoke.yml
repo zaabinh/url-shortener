@@ -22,6 +22,8 @@ jobs:
         run: |
           curl --fail --silent --show-error http://localhost:8080/ -o /dev/null
           docker compose --profile test run --rm --no-deps -e SMOKE_BASE_URL=http://frontend:8080 tests
+      - name: Test existing PostgreSQL schema migration
+        run: docker compose --profile test run --rm --no-deps -e PYTHONPATH=/app tests python tests/docker_migration.py
       - name: Test real Redis cache
         run: docker compose --profile test run --rm --no-deps tests python tests/docker_cache.py
       - name: Test Redis outage and restore Redis

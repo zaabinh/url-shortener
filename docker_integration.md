@@ -1207,20 +1207,23 @@ $demoPayload = @{
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/session -SessionVariable demoSession | Out-Null
 $demoUrl = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/urls -WebSession $demoSession -ContentType 'application/json' -Body $demoPayload
 $shortCode = $demoUrl.short_code
+$shortPath = $demoUrl.short_path
+$cacheKey = 'url:' + $shortPath.TrimStart('/')
+$urlId = $demoUrl.id
 
-docker compose exec redis redis-cli DEL "url:$shortCode"
-curl.exe -s -o NUL -w '%{http_code}' "http://localhost:8080/$shortCode"
+docker compose exec redis redis-cli DEL $cacheKey
+curl.exe -s -o NUL -w '%{http_code}' "http://localhost:8080$shortPath"
 docker compose logs --since 1m backend
-docker compose exec redis redis-cli GET "url:$shortCode"
-docker compose exec redis redis-cli TTL "url:$shortCode"
+docker compose exec redis redis-cli GET $cacheKey
+docker compose exec redis redis-cli TTL $cacheKey
 ```
 
 Kỳ vọng HTTP 302, log `Cache MISS`, `Query PostgreSQL`, `Cached`; GET key trả destination, TTL dương và không quá 3600 giây theo cấu hình cache. Link còn hạn một ngày để có thể dừng thuyết trình.
 
 ```powershell
-curl.exe -s -o NUL -w '%{http_code}' "http://localhost:8080/$shortCode"
+curl.exe -s -o NUL -w '%{http_code}' "http://localhost:8080$shortPath"
 docker compose logs --since 1m backend
-docker compose exec postgres psql -U shortener_user -d url_shortener -c "SELECT short_code,click_count FROM urls WHERE short_code='$shortCode';"
+docker compose exec postgres psql -U shortener_user -d url_shortener -c "SELECT short_code,click_count FROM urls WHERE id='$urlId';"
 ```
 
 Lần hai vẫn HTTP 302, có log `Cache HIT`; click_count = 2 nếu chỉ hai request trên truy cập link. Browser, plugin preview hoặc test khác có thể tăng click nên không trộn chúng vào cùng phép đo. Không dùng `curl -L` cho demo này, vì nó follow redirect và có thể làm người xem tưởng mã cuối là mã của backend.
@@ -1229,7 +1232,7 @@ Lần hai vẫn HTTP 302, có log `Cache HIT`; click_count = 2 nếu chỉ hai r
 
 ```powershell
 docker compose stop redis
-curl.exe -s -o NUL -w '%{http_code}' "http://localhost:8080/$shortCode"
+curl.exe -s -o NUL -w '%{http_code}' "http://localhost:8080$shortPath"
 docker compose logs --since 1m backend
 docker compose start redis
 ```
@@ -1240,8 +1243,8 @@ Kỳ vọng 302 và warning Redis unavailable; PostgreSQL vẫn hoạt động. 
 
 ```powershell
 Invoke-RestMethod -Method Delete -Uri "http://localhost:8080/api/urls/$shortCode" -WebSession $demoSession
-docker compose exec redis redis-cli EXISTS "url:$shortCode"
-curl.exe -s -o NUL -w '%{http_code}' "http://localhost:8080/$shortCode"
+docker compose exec redis redis-cli EXISTS $cacheKey
+curl.exe -s -o NUL -w '%{http_code}' "http://localhost:8080$shortPath"
 ```
 
 Kỳ vọng EXISTS = 0 và GET = 404. `GET /{short_code}` là redirect, còn `DELETE /api/urls/{short_code}` là quản lý URL.

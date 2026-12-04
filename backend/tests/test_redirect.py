@@ -7,7 +7,7 @@ from app.db.models import Url
 
 
 def add_url(db, code="redirect", expires=None):
-    row = Url(short_code=code, original_url="https://example.com/destination", expires_at=expires or datetime.now(timezone.utc)+timedelta(days=1))
+    row = Url(short_code=code, legacy_code=code, original_url="https://example.com/destination", expires_at=expires or datetime.now(timezone.utc)+timedelta(days=1))
     db.add(row)
     db.commit()
     return row

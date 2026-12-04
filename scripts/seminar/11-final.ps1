@@ -22,7 +22,7 @@ Invoke-DemoStep 'Run both real HTTP paths and cache checks' {
 }
 Invoke-DemoStep 'Create a fresh URL to prove persistence (do not navigate to it yet)' {
     $script:PersistenceDemo = New-DemoUrl
-    Write-Host "Record this URL: $BaseUrl/$($script:PersistenceDemo.short_code)"
+    Write-Host "Record this URL: $BaseUrl$($script:PersistenceDemo.short_path)"
     Assert-Equal (Get-DemoClicks $script:PersistenceDemo.short_code) 0 'Initial count'
 }
 Invoke-DemoStep 'Remove and recreate Compose containers without deleting the named volume' {
@@ -30,11 +30,11 @@ Invoke-DemoStep 'Remove and recreate Compose containers without deleting the nam
     Invoke-Compose down
     Invoke-Compose up -d --wait --wait-timeout 180
     $code = $script:PersistenceDemo.short_code
-    Assert-Equal (Invoke-Compose exec -T redis redis-cli EXISTS "url:$code") 0 'Redis cache is disposable'
+    Assert-Equal (Invoke-Compose exec -T redis redis-cli EXISTS (Get-DemoCacheKey $code)) 0 'Redis cache is disposable'
     Assert-Equal (Get-DemoClicks $code) 0 'PostgreSQL row survived'
-    Assert-Equal (Get-DemoStatus "$BaseUrl/$code") 302 'Redirect after recreation'
+    Assert-Equal (Get-DemoStatus "$BaseUrl$(Get-DemoPath $code)") 302 'Redirect after recreation'
     Assert-Equal (Get-DemoClicks $code) 1 'Counter survived and incremented'
-    Assert-Equal (Invoke-Compose exec -T redis redis-cli EXISTS "url:$code") 1 'Cache rebuilt'
+    Assert-Equal (Invoke-Compose exec -T redis redis-cli EXISTS (Get-DemoCacheKey $code)) 1 'Cache rebuilt'
     Invoke-RestMethod -Method Delete -WebSession $script:DemoSession -Uri "$BaseUrl/api/urls/$code" | Out-Null
 }
 Invoke-DemoStep 'Close the seminar and discuss Q&A' {

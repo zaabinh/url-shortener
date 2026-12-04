@@ -17,14 +17,14 @@ def test_clients_only_list_and_delete_their_own_links(client, db):
         assert [item["id"] for item in client.get("/api/urls").json()] == [first["id"]]
         assert [item["id"] for item in other.get("/api/urls").json()] == [second["id"]]
         assert other.delete(f'/api/urls/{first["short_code"]}').status_code == 404
-        assert other.get(f'/{first["short_code"]}', follow_redirects=False).status_code == 302
+        assert other.get(first["short_path"], follow_redirects=False).status_code == 302
         assert db.scalar(select(Url.click_count).where(Url.short_code == first["short_code"])) == 1
         assert client.delete(f'/api/urls/{first["short_code"]}').status_code == 204
         assert other.delete(f'/api/urls/{second["short_code"]}').status_code == 204
 
 
 def test_missing_cookie_cannot_manage_links_and_legacy_links_stay_public(client, db):
-    db.add(Url(short_code="legacy", original_url="https://example.com/old",
+    db.add(Url(short_code="legacy", legacy_code="legacy", original_url="https://example.com/old",
                expires_at=datetime.now(timezone.utc) + timedelta(days=1)))
     db.commit()
     assert client.get("/api/urls").json() == []

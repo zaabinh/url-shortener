@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.api.urls import router as urls_router
 from app.api.redirect import router as redirect_router
+from app.api.ownership import router as session_router
 from app.core.config import settings
 from app.services.url_service import CodeGenerationError
 
@@ -16,11 +17,12 @@ app = FastAPI(title="URL Shortener API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    allow_credentials=False,
+    allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
 )
 app.include_router(urls_router)
+app.include_router(session_router)
 app.include_router(redirect_router)
 
 

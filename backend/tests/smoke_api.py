@@ -4,7 +4,8 @@ import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from http.cookiejar import CookieJar
+from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, Request, build_opener
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -13,7 +14,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 BASE = os.environ.get("SMOKE_BASE_URL", "http://localhost:8000").rstrip("/")
-HTTP = build_opener(NoRedirect)
+HTTP = build_opener(NoRedirect, HTTPCookieProcessor(CookieJar()))
 
 
 def request(method, path, payload=None):
@@ -32,6 +33,7 @@ def request(method, path, payload=None):
 class UrlSmokeTests(unittest.TestCase):
     def setUp(self):
         self.codes = []
+        self.assertEqual(request("POST", "/api/session")[0], 204)
 
     def tearDown(self):
         for code in self.codes:

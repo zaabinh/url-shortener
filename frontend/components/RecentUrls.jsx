@@ -110,6 +110,7 @@ export default function RecentUrls({ refreshKey }) {
                     {loading ? 'Refreshing...' : "Refresh"}
                 </button>
             </div>
+            <p className="url-list-message">Only links created in this browser appear here. Clearing this site's cookies removes your access to manage them.</p>
             {loading && <p className="url-list-message">Loading URLs…</p>}
             {!loading && listError && (
                 <div className="url-list-error" role="alert">

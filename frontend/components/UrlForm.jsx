@@ -20,6 +20,7 @@ function formatExpiration(dateTimeValue) {
 }
 
 export default function UrlForm({ onCreated }) {
+    const [ready, setReady] = useState(false);
     const [value, setValue] = useState('');
     const [expiredAt, setExpiredAt] = useState('');
     const [mode, setMode] = useState('long');
@@ -62,11 +63,39 @@ export default function UrlForm({ onCreated }) {
         if (!shortUrl || value !== shortUrl) return;
 
         try {
-            await navigator.clipboard.writeText(shortUrl);
+            let copiedToClipboard = false;
+            if (navigator.clipboard?.writeText) {
+                try {
+                    await navigator.clipboard.writeText(shortUrl);
+                    copiedToClipboard = true;
+                } catch {
+                    // A denied Clipboard API may still allow copying from a selected field.
+                }
+            }
+            if (!copiedToClipboard) {
+                // shortcut: legacy copy supports HTTP demos; prefer Clipboard API once HTTPS is available.
+                const previousFocus = document.activeElement;
+                const field = document.createElement('textarea');
+                field.value = shortUrl;
+                field.readOnly = true;
+                field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+                document.body.appendChild(field);
+                try {
+                    field.focus({ preventScroll: true });
+                    field.select();
+                    if (!document.execCommand('copy')) throw new Error('Copy was blocked');
+                } finally {
+                    field.remove();
+                    previousFocus?.focus({ preventScroll: true });
+                }
+            }
             setCopied(true);
             announce('Short URL copied to clipboard.');
         } catch {
             setCopied(false);
+            const input = formRef.current.querySelector('#url');
+            input.focus({ preventScroll: true });
+            input.select();
             announce('Could not access clipboard. Select and copy the short URL from the field.', true);
         }
     }
@@ -82,9 +111,25 @@ export default function UrlForm({ onCreated }) {
             return;
         }
         if (target === 'long' || mode === 'short') return;
+        let original = value.trim();
+        const hostWithPort = /^(?:localhost|[^/?#:\s]+\.[^/?#:\s]+):\d+(?=[/?#]|$)/i.test(original);
+        if (original && (!/^[a-z][a-z\d+.-]*:/i.test(original) || hostWithPort)) {
+            original = original.startsWith('//') ? `https:${original}` : `https://${original}`;
+        }
+        // Validate the normalized DOM value before React applies the state update.
+        const input = formRef.current.querySelector('#url');
+        input.value = original;
+        input.setCustomValidity('');
+        let destination;
+        try {
+            destination = new URL(original);
+            if (/[\s%]/.test(destination.hostname)) throw new TypeError('Invalid hostname');
+        } catch {
+            if (original) input.setCustomValidity('Enter a valid URL.');
+        }
+        setValue(original);
         if (!formRef.current.reportValidity()) return;
-        const original = value.trim();
-        if (!['http:', 'https:'].includes(new URL(original).protocol)) {
+        if (!['http:', 'https:'].includes(destination.protocol)) {
             announce('Enter a URL starting with https:// or http://.', true);
             return;
         }
@@ -120,6 +165,7 @@ export default function UrlForm({ onCreated }) {
     }
 
     function handleInput(event) {
+        event.target.setCustomValidity('');
         const next = event.target.value;
         setValue(next);
         setMode(pair.current && next === pair.current.short ? 'short' : 'long');
@@ -158,6 +204,8 @@ export default function UrlForm({ onCreated }) {
     }
 
     useLayoutEffect(() => {
+        // Prevent typing into the static export before React can retain input.
+        setReady(true);
         const space = fieldSpaceRef.current;
         const control = controlRef.current;
         const input = control?.querySelector('#url');
@@ -234,7 +282,7 @@ export default function UrlForm({ onCreated }) {
     minimumExpiration.setMinutes(minimumExpiration.getMinutes() + 1);
 
     return (
-        <form ref={formRef} className="url-form" onSubmit={handleSubmit} onReset={resetForm} aria-busy={busy || undefined}>
+        <form ref={formRef} className="url-form" noValidate onSubmit={handleSubmit} onReset={resetForm} aria-busy={busy || undefined}>
             <label htmlFor="url">Paste your URL</label>
             <div ref={fieldSpaceRef} className="url-field-space">
                 <div
@@ -255,13 +303,13 @@ export default function UrlForm({ onCreated }) {
                         aria-describedby="url-hint url-status"
                         value={value}
                         onChange={handleInput}
-                        readOnly={busy || Boolean(pair.current)}
+                        readOnly={!ready || busy || Boolean(pair.current)}
                     />
                     <button
                         className="url-toggle"
                         type="submit"
                         aria-describedby="url-hint"
-                        disabled={busy}
+                        disabled={!ready || busy}
                         onKeyDown={handleKeyDown}
                         onPointerDown={handlePointerDown}
                         onPointerMove={handlePointerMove}
@@ -296,7 +344,7 @@ export default function UrlForm({ onCreated }) {
                 autoCapitalize="none"
                 spellCheck={false}
                 aria-describedby="short-code-hint url-status"
-                disabled={busy || Boolean(pair.current)}
+                disabled={!ready || busy || Boolean(pair.current)}
             />
             <p id="short-code-hint" className="url-hint">
                 Leave empty to generate a code automatically.
@@ -316,7 +364,7 @@ export default function UrlForm({ onCreated }) {
                     setExpiredAt(event.target.value);
                     announce('');
                 }}
-                disabled={busy || Boolean(pair.current)}
+                disabled={!ready || busy || Boolean(pair.current)}
             />
 
             <fieldset className="expiration-presets" role='group' aria-label='Quick expiration'>
@@ -329,13 +377,13 @@ export default function UrlForm({ onCreated }) {
                         key={days}
                         type='button'
                         className='expiration-chip'
-                        disabled={busy || Boolean(pair.current)}
+                        disabled={!ready || busy || Boolean(pair.current)}
                         onClick={() => selectExpiration(days)}
                     >{label}</button>
                 ))}
             </fieldset>
 
-            <p id="url-hint" className="url-hint">Pull the button left to shorten. Stretch it right to expand. Or click to switch.</p>
+            <p id="url-hint" className="url-hint">Links without a protocol use https://. Pull the button left to shorten. Stretch it right to expand. Or click to switch.</p>
             {mode === 'short' && pair.current?.short === value && (
                 <button
                     className={copied ? 'copy-button is-copied' : 'copy-button'}

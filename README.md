@@ -44,14 +44,14 @@ Copy-Item .env.example .env
 
 Keep an existing backend/.env instead of overwriting it. Update DATABASE_URL to match your database, credentials and port.
 
-Initialize a new database and start the API:
+Initialize or migrate the database and start the API:
 
 ```powershell
-.\.venv\Scripts\python.exe -c "from app.db.database import Base, engine; from app.db.models import Url; Base.metadata.create_all(bind=engine)"
+.\.venv\Scripts\python.exe -m app.db.migrate
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-create_all creates missing tables; it does not migrate existing ones. The current schema uses UUID IDs and expires_at TIMESTAMPTZ. Older SERIAL/expired_at schemas need a data-preserving migration first.
+The repeatable migration adds anonymous ownership and preserves existing links. Docker runs it before starting the API. The current schema uses UUID IDs and expires_at TIMESTAMPTZ. Older SERIAL/expired_at schemas need a separate migration first.
 
 ## Frontend
 
@@ -74,20 +74,30 @@ Swagger: <http://localhost:8000/docs>.
 | Method | Endpoint | Result |
 |---|---|---|
 | GET | /app/health | 200, `{"status":"healthy"}`; application liveness only |
+| POST | /api/session | 204; initialize/renew the browser's HttpOnly ownership cookie |
 | POST | /api/urls | 201; accepts original_url, optional expires_at and optional short_code |
-| GET | /api/urls?limit=20&offset=0 | Newest links first; limit 1-100 |
+| GET | /api/urls?limit=20&offset=0 | This browser's links, newest first; limit 1-100; no cookie returns [] |
 | GET | /{short_code} | 302; missing 404, expired 410 |
-| DELETE | /api/urls/{short_code} | 204; missing 404 |
+| DELETE | /api/urls/{short_code} | 204; missing or owned by another browser returns 404 |
 
 Only HTTP/HTTPS destinations up to 2048 characters are accepted. A custom short code is trimmed, case-sensitive, and must contain 1-32 ASCII letters or digits; `api`, `app`, `docs`, and `redoc` are reserved. Blank input generates a random code, while an existing code returns 409. Explicit expiration must include a timezone and be in the future; omitted expiration defaults to 30 days. Clicks increase only on successful redirects. Redis errors fall back to PostgreSQL; database failures return 503.
 
 Backend reads backend/.env. Process environment variables override file values.
+
+URL management requires the cookie from `POST /api/session` (create without it returns 401).
+The frontend initializes it automatically and includes credentials with API requests.
+Ownership lasts 180 days after the last session initialization; clearing cookies or
+switching browsers loses management access. Shared redirect links stay public.
+Legacy links remain usable but are hidden from personal lists and cannot be claimed.
+See [ownership and server rollout](docs/ANONYMOUS_OWNERSHIP.md) for HTTPS configuration.
 
 | Variable | Purpose |
 |---|---|
 | DATABASE_URL | SQLAlchemy connection URL; see backend/.env.example |
 | REDIS_URL | Empty disables Redis; otherwise e.g. redis://localhost:6379/0 |
 | CACHE_TTL_SECONDS | Maximum cache lifetime, default 3600; 0 disables cache writes |
+| OWNER_COOKIE_SECURE | Default true; false only for local HTTP; root Compose .env sets it for containers |
+| OWNER_COOKIE_MAX_AGE_SECONDS | Ownership cookie lifetime, default 15552000 (180 days) |
 | CORS_ORIGINS | Comma-separated frontend origins |
 | SHORT_CODE_LENGTH | Code length, default 7, allowed 1-32 |
 | BASE_URL | Backend origin setting; frontend derives links from NEXT_PUBLIC_API_BASE_URL |

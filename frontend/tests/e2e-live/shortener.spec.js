@@ -45,7 +45,8 @@ test('creates a URL, redirects and deletes it', async ({ page, request }) => {
         expect(redirect.headers().location)
             .toBe('https://example.com/e2e');
 
-        const deleted = await request.delete(`${api}/api/urls/${code}`);
+        expect((await request.delete(`${api}/api/urls/${code}`)).status()).toBe(404);
+        const deleted = await page.request.delete(`${api}/api/urls/${code}`);
         expect(deleted.status()).toBe(204);
 
         const missing = await request.get(shortUrl, {
@@ -54,7 +55,7 @@ test('creates a URL, redirects and deletes it', async ({ page, request }) => {
         expect(missing.status()).toBe(404);
     } finally {
         if (code) {
-            await request.delete(`${api}/api/urls/${code}`);
+            await page.request.delete(`${api}/api/urls/${code}`);
         }
     }
 });

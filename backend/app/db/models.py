@@ -1,5 +1,5 @@
 
-from sqlalchemy import Column, DateTime, Integer, String, func, UUID
+from sqlalchemy import Column, DateTime, Index, Integer, String, func, UUID
 
 from app.db.database import Base
 import uuid
@@ -38,3 +38,7 @@ class Url(Base):
         DateTime(timezone=True),
         nullable=False,
     )
+
+    # NULL belongs to legacy data; it is never visible in a browser's management list.
+    owner_token_hash = Column(String(64), nullable=True)
+    __table_args__ = (Index("ix_urls_owner_created_id", owner_token_hash, created_at.desc(), id.desc()),)

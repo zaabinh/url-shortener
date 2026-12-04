@@ -6,7 +6,7 @@ on:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -36,3 +36,63 @@ jobs:
       - name: Cleanup isolated CI environment
         if: always()
         run: docker compose down -v --remove-orphans
+  deploy:
+    needs: smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    concurrency:
+      group: vultr-deployment
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      DEPLOY_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Configure SSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          if ! ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null 2>&1; then
+            echo 'DEPLOY_SSH_KEY must contain a complete private key without a passphrase, with real line breaks.' >&2
+            exit 1
+          fi
+
+      - name: Deploy to Vultr
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -se -- '$DEPLOY_SHA'" <<'REMOTE'
+          set -euo pipefail
+          cd /home/deploy/url-shortener
+
+          # Stop if tracked files were edited directly on the server.
+          git diff --quiet
+          git diff --cached --quiet
+
+          git fetch origin "$1"
+          git checkout --detach "$1"
+
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 300
+
+          curl --fail --silent --show-error http://127.0.0.1:8080/ -o /dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8080/app/health
+          REMOTE

@@ -35,7 +35,7 @@ Invoke-DemoStep 'Remove and recreate Compose containers without deleting the nam
     Assert-Equal (Get-DemoStatus "$BaseUrl/$code") 302 'Redirect after recreation'
     Assert-Equal (Get-DemoClicks $code) 1 'Counter survived and incremented'
     Assert-Equal (Invoke-Compose exec -T redis redis-cli EXISTS "url:$code") 1 'Cache rebuilt'
-    Invoke-RestMethod -Method Delete -Uri "$BaseUrl/api/urls/$code" | Out-Null
+    Invoke-RestMethod -Method Delete -WebSession $script:DemoSession -Uri "$BaseUrl/api/urls/$code" | Out-Null
 }
 Invoke-DemoStep 'Close the seminar and discuss Q&A' {
     Write-Host 'Image: runtime + dependencies. Container: process. Ports: browser access.'

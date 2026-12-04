@@ -1,5 +1,9 @@
 # Docker từ local đến hệ thống nhiều container: URL Shortener
 
+API hiện tại có [ownership theo trình duyệt](docs/ANONYMOUS_OWNERSHIP.md): gọi
+`POST /api/session` và giữ cookie cho create/list/delete. Các checkpoint lịch sử
+bên dưới mô tả phiên bản tại từng tag; script demo hiện tại đã giữ cookie tự động.
+
 Tài liệu thực hành và lời dẫn cho 11 phần seminar. Người học vừa chạy ứng dụng, tạo lỗi có kiểm soát, quan sát, rồi dùng một thành phần Docker để giải quyết lỗi đó.
 
 **Đầu vào:** source code của repository này, đã có giao diện Next.js, FastAPI, SQLAlchemy và model URL dùng UUID. **Đầu ra:** frontend Nginx, backend FastAPI, PostgreSQL và Redis chạy bằng Compose, có kiểm thử, network, volume và các git tag để diễn lại demo.
@@ -1200,7 +1204,8 @@ $demoPayload = @{
     original_url = 'https://example.com/docker-cache'
     expires_at = [DateTimeOffset]::UtcNow.AddDays(1).ToString('o')
 } | ConvertTo-Json
-$demoUrl = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/urls -ContentType 'application/json' -Body $demoPayload
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/session -SessionVariable demoSession | Out-Null
+$demoUrl = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/urls -WebSession $demoSession -ContentType 'application/json' -Body $demoPayload
 $shortCode = $demoUrl.short_code
 
 docker compose exec redis redis-cli DEL "url:$shortCode"
@@ -1234,7 +1239,7 @@ Kỳ vọng 302 và warning Redis unavailable; PostgreSQL vẫn hoạt động. 
 ### 9.6. Invalidation và expiration
 
 ```powershell
-Invoke-RestMethod -Method Delete -Uri "http://localhost:8080/api/urls/$shortCode"
+Invoke-RestMethod -Method Delete -Uri "http://localhost:8080/api/urls/$shortCode" -WebSession $demoSession
 docker compose exec redis redis-cli EXISTS "url:$shortCode"
 curl.exe -s -o NUL -w '%{http_code}' "http://localhost:8080/$shortCode"
 ```

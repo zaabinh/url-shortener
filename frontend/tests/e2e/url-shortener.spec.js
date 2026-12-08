@@ -210,7 +210,7 @@ test('does not send an invalid URL', async ({ page }) => {
 test('creates a custom code and resets it', async ({ page }) => {
     const { requests } = await mockApi(page);
     await openForm(page);
-    const custom = page.getByLabel('Custom short code (optional)');
+    const custom = page.getByLabel('Custom public short code (optional)');
     await custom.fill('myCode');
     await page.getByRole('button', { name: 'Shorten it!' }).click();
 
@@ -229,7 +229,7 @@ test('creates a custom code and resets it', async ({ page }) => {
 test('rejects an invalid custom code without posting', async ({ page }) => {
     const { requests } = await mockApi(page);
     await openForm(page);
-    const custom = page.getByLabel('Custom short code (optional)');
+    const custom = page.getByLabel('Custom public short code (optional)');
     await custom.fill('invalid-code');
     await page.getByRole('button', { name: 'Shorten it!' }).click();
 
@@ -241,11 +241,11 @@ test('keeps form values after a custom-code conflict and allows retry', async ({
     const existing = makeUrl('taken');
     const { requests } = await mockApi(page, [existing]);
     const expiration = await openForm(page);
-    const custom = page.getByLabel('Custom short code (optional)');
+    const custom = page.getByLabel('Custom public short code (optional)');
     await custom.fill('taken');
     await page.getByRole('button', { name: 'Shorten it!' }).click();
 
-    await expect(page.locator('#url-status')).toContainText('conflict prevented');
+    await expect(page.locator('#url-status')).toContainText('public short code is already taken');
     await expect(page.getByLabel('Paste your URL')).toHaveValue('https://example.com/long-link');
     await expect(page.locator('#expired-at')).toHaveValue(expiration);
     await expect(custom).toHaveValue('taken');
@@ -287,7 +287,7 @@ test('clamps the shortened URL control on a mobile viewport', async ({ page }) =
     await page.setViewportSize({ width: 390, height: 844 });
     await mockApi(page);
     await openForm(page);
-    await page.getByLabel('Custom short code (optional)').fill('a'.repeat(32));
+    await page.getByLabel('Custom public short code (optional)').fill('a'.repeat(32));
     await page.getByRole('button', { name: 'Shorten it!' }).click();
 
     const sizes = await page.locator('.url-control').evaluate((control) => ({

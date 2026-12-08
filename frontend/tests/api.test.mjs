@@ -166,7 +166,7 @@ test('custom short-code conflicts return a safe actionable message', async () =>
         }), { status: 409 });
         await assert.rejects(
             api.shortenUrl('https://example.com', expiresAt, 'taken'),
-            /conflict prevented this short URL from being created/i,
+            /public short code is already taken/i,
         );
     } finally {
         globalThis.fetch = originalFetch;

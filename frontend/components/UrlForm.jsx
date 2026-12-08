@@ -326,7 +326,7 @@ export default function UrlForm({ onCreated }) {
                 </span>
             </div>
 
-            <label htmlFor="short-code">Custom short code (optional)</label>
+            <label htmlFor="short-code">Custom public short code (optional)</label>
             <input
                 type="text"
                 name='short_code'
@@ -347,7 +347,7 @@ export default function UrlForm({ onCreated }) {
                 disabled={!ready || busy || Boolean(pair.current)}
             />
             <p id="short-code-hint" className="url-hint">
-                Unique in this browser. Shared links use a separate short public code.
+                Choose the code in your shared link. It must be unique across all users. Leave blank to generate one.
             </p>
             <label htmlFor="expired-at">Expiration date and time</label>
             <input

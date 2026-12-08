@@ -16,7 +16,7 @@ for (const width of [320, 360, 375, 390, 414, 568, 768, 844, 1024]) {
         await page.goto('/');
         await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
         await page.getByLabel('Expiration date and time').fill('2099-12-31T23:59');
-        await page.getByLabel('Custom short code (optional)').fill('a'.repeat(32));
+        await page.getByLabel('Custom public short code (optional)').fill('a'.repeat(32));
         await expect(page.getByLabel('Expiration date and time')).toHaveValue('2099-12-31T23:59');
         await page.getByRole('button', { name: 'Delete', exact: true }).click();
         await expect(page.getByRole('button', { name: 'Yes', exact: true })).toBeVisible();

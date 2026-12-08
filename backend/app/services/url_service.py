@@ -53,11 +53,12 @@ def create_short_url(db: Session, payload: UrlCreate, owner_token_hash: str) -> 
     custom_code = payload.short_code
     attempts = MAX_ATTEMPTS
     for attempt in range(attempts):
-        short_code = custom_code or generate_short_code(settings.short_code_length)
+        # Old owner-scoped codes may already use a newly requested public code.
+        short_code = custom_code if custom_code and attempt == 0 else generate_short_code(settings.short_code_length)
         if short_code.lower() in RESERVED_SHORT_CODES:
             continue
         url = Url(short_code=short_code,
-                  legacy_code=generate_public_code(),
+                  legacy_code=custom_code or generate_public_code(),
                   owner_token_hash=owner_token_hash,
                   owner_public_id=public_owner_id(owner_token_hash),
                   original_url=str(payload.original_url),
@@ -68,12 +69,12 @@ def create_short_url(db: Session, payload: UrlCreate, owner_token_hash: str) -> 
         except IntegrityError as error:
             db.rollback()
             if _public_code_collision(error):
+                if custom_code is not None:
+                    raise ShortCodeTaken() from error
                 logger.warning("Public alias collision (attempt %d/%d)", attempt + 1, attempts)
                 continue
             if not _short_code_collision(error):
                 raise
-            if custom_code is not None:
-                raise ShortCodeTaken() from error
             logger.warning("Short code collision (attempt %d/%d)", attempt + 1, attempts)
             continue
         db.refresh(url)

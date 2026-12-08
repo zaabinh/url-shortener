@@ -9,7 +9,7 @@ test('creates a URL, redirects and deletes it', async ({ page, request }) => {
         await page.goto('/');
         await page.getByLabel('Paste your URL')
             .fill('https://example.com/e2e');
-        await page.getByLabel('Custom short code (optional)').fill(customCode);
+        await page.getByLabel('Custom public short code (optional)').fill(customCode);
 
         const expiration = await page.evaluate(() => {
             const date = new Date(Date.now() + 86_400_000);
@@ -34,7 +34,12 @@ test('creates a URL, redirects and deletes it', async ({ page, request }) => {
         code = item.short_code;
         expect(code).toBe(customCode);
         const shortUrl = `${api}${item.short_path}`;
-        expect(item.short_path).toMatch(/^\/[A-Za-z0-9]{8}$/);
+        expect(item.short_path).toBe(`/${customCode}`);
+        await request.post(`${api}/api/session`);
+        const duplicate = await request.post(`${api}/api/urls`, {
+            data: { original_url: 'https://example.com/other', short_code: customCode },
+        });
+        expect(duplicate.status()).toBe(409);
 
         await expect(page.getByLabel('Paste your URL'))
             .toHaveValue(shortUrl);

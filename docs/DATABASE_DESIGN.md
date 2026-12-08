@@ -12,7 +12,7 @@ PostgreSQL is the source of truth. backend/app/db/models.py defines a single url
 | expires_at | TIMESTAMPTZ | NOT NULL |
 | owner_token_hash | VARCHAR(64) | Private ownership hash; NULL for unclaimed legacy links |
 | owner_public_id | VARCHAR(32) | Public namespace for /u/{owner_id}/{short_code} |
-| legacy_code | VARCHAR(32) | Unique public alias; eight random characters for new links, existing aliases preserved |
+| legacy_code | VARCHAR(32) | Globally unique public code; custom input or eight random characters; existing aliases preserved |
 
 UUID and click_count defaults run through the ORM; raw SQL inserts must supply those values. Run python -m app.db.migrate to initialize or migrate the schema. The repeatable migration removes global short_code uniqueness, preserves existing aliases, and creates unique indexes for owner/code, public namespace/code and legacy aliases.
 
@@ -20,7 +20,7 @@ UUID and click_count defaults run through the ORM; raw SQL inserts must supply t
 
 Only HTTP/HTTPS destinations up to 2048 characters are accepted. Explicit expires_at must include a timezone and be in the future; omitted expiration defaults to 30 days. Times are normalized to UTC. Legacy naive timestamps are treated as UTC when evaluating expiration.
 
-Multiple links may share a destination. Short codes are case-sensitive and unique within an owner; different owners may reuse the same code with different public namespaces. On code collision, creation rolls back and retries up to 10 times. Other integrity failures are not retried as collisions.
+Multiple links may share a destination. Custom public codes are case-sensitive and globally unique through uq_urls_legacy_code. A claimed code returns HTTP 409, including collisions with historical aliases and concurrent inserts. Blank input generates an eight-character public code and retries collisions up to 10 times. The owner-scoped short_code remains the management key for compatibility; if an older management key already uses a newly requested public code, creation generates a different internal key. Other integrity failures are not retried as collisions.
 
 New public redirects use /{public_code}, with no owner ID in the URL. The historical
 legacy_code column stores this alias; its unique index also prevents collisions with

@@ -67,6 +67,7 @@ def test_create_custom_short_code(client):
     ))
     assert result.status_code == 201
     assert result.json()["short_code"] == "myLink2026"
+    assert result.json()["short_path"] == "/myLink2026"
     redirect = client.get(result.json()["short_path"], follow_redirects=False)
     assert redirect.status_code == 302
     assert redirect.headers["location"] == "https://example.com/long"
@@ -93,7 +94,7 @@ def test_duplicate_custom_code_returns_409(client, db):
     assert first.status_code == 201
     second = client.post("/api/urls", json=payload(short_code="myCode"))
     assert second.status_code == 409
-    assert second.json()["detail"] == "Short code already exists"
+    assert second.json()["detail"] == "Public short code already exists"
     assert second.headers["cache-control"] == "no-store"
     assert len(list(db.scalars(select(Url)))) == 1
 

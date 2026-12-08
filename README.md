@@ -25,7 +25,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/run.ps1 
 
 The stack contains a static Next.js/Nginx frontend, FastAPI, PostgreSQL with a named
 volume, and disposable Redis. New links redirect through `GET /{public_code}`
-with an eight-character code and no owner ID; existing public and `/u/{owner_id}/{code}` links stay valid. URL management uses
+with a chosen public code (or eight random characters) and no owner ID; existing public and `/u/{owner_id}/{code}` links stay valid. URL management uses
 `/api/urls`. Git checkpoints run from `seminar/00-local` to `seminar/11-final`.
 Phase-0 reset previews by default; `-Apply -DeleteData` explicitly erases seminar
 database data. See the demo guide before resetting.
@@ -123,11 +123,11 @@ Swagger: <http://localhost:8000/docs>.
 | GET | /u/{owner_id}/{short_code} | Compatibility redirect for previously shared owner-scoped links |
 | DELETE | /api/urls/{short_code} | 204; missing or owned by another browser returns 404 |
 
-Only HTTP/HTTPS destinations up to 2048 characters are accepted. A custom short code is trimmed, case-sensitive, and must contain 1-32 ASCII letters or digits; `api`, `app`, `docs`, and `redoc` are reserved. Blank input generates a random code. The unique key is `(owner_token_hash, short_code)`: a duplicate in the same browser returns 409, while different browsers may reuse the same code. Explicit expiration must include a timezone and be in the future; omitted expiration defaults to 30 days. Clicks increase only on successful redirects. Redis errors fall back to PostgreSQL; database failures return 503.
+Only HTTP/HTTPS destinations up to 2048 characters are accepted. A custom public short code is trimmed, case-sensitive, and must contain 1-32 ASCII letters or digits; `api`, `app`, `docs`, and `redoc` are reserved. Blank input generates a random code. Custom public codes are globally unique: a code already used by any browser or historical public link returns 409. The existing unique index on `legacy_code` enforces this even for concurrent requests. Management remains private to each browser. Explicit expiration must include a timezone and be in the future; omitted expiration defaults to 30 days. Clicks increase only on successful redirects. Redis errors fall back to PostgreSQL; database failures return 503.
 
 Create/list responses include `short_path`; use that path to construct shared links.
-New links use `/{public_code}` with a globally unique eight-character alias;
-custom short codes remain unique within each browser and are separate from the shared alias.
+New links use `/{public_code}`: custom input selects this exact public code, while blank input generates an eight-character alias. Codes are globally unique, including historical aliases.
+The API retains `short_code` as the owner-scoped management key; it may differ from the public code for older links or when an older management key already uses the requested code.
 The repeatable migration assigns short aliases to existing owner-scoped links.
 Old `/short_code` and `/u/{owner_id}/{short_code}` links keep working. Redis keys include the full
 redirect path so equal short codes from different owners never share cache entries.

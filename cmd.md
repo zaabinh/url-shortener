@@ -122,7 +122,7 @@ Chờ backend khởi động xong rồi kiểm tra health. Nginx gọi `backend:
 
 **4. Tạo dữ liệu, xem bảng:**
 
-Trên **http://localhost:18080**, tạo link `example.com` với custom code `chapter2`. Sau đó:
+Trên **http://localhost:18080**, tạo link `example.com` với public short code `chapter2`: link công khai là `http://localhost:18080/chapter2`. Mã phải chưa được ai sử dụng; nếu đã có, chọn mã khác và dùng mã đó trong các bước query. Sau đó:
 
 ```powershell
 docker exec cmd-demo-db psql -U demo -d url_shortener -c '\dt'
@@ -182,7 +182,7 @@ Bốn service healthy, Redis trả `PONG`. Compose cấu hình database/Redis b�
 
 ### 2. Demo cache MISS rồi HIT
 
-Tạo link mới trên **http://localhost:18080** nhưng **chưa mở link**. Copy URL công khai và gán vào biến sau, thay `Ab12Cd34` bằng mã thật vừa nhận:
+Tạo link mới trên **http://localhost:18080** nhưng **chưa mở link**. Để trống public short code để nhận mã ngẫu nhiên 8 ký tự, hoặc nhập mã công khai chưa được ai sử dụng. Copy URL và gán vào biến sau, thay `Ab12Cd34` bằng mã thật vừa nhận:
 
 ```powershell
 $shortUrl = 'http://localhost:18080/Ab12Cd34'

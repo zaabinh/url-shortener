@@ -27,7 +27,7 @@ def create_url(payload: UrlCreate, request: Request, response: Response, db: Ses
     except url_service.ShortCodeTaken:
         raise HTTPException(
             status_code=409,
-            detail="Short code already exists",
+            detail="Public short code already exists",
             headers={"Cache-Control": "no-store"},
         ) from None
 

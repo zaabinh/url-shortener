@@ -61,7 +61,7 @@ function getShortenErrorMessage(status) {
         return 'Please check the URL and expiration time, then try again.';
     }
     if (status === 409) {
-        return 'A conflict prevented this short URL from being created. Please try again.';
+        return 'This public short code is already taken. Please choose another code.';
     }
     if (status === 429) {
         return 'Too many requests. Please wait a moment and try again.';

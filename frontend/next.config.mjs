@@ -4,6 +4,9 @@ const nextConfig = {
     output: 'export',
     // Stop `next dev` from generating an AGENTS.md file in the repo.
     agentRules: false,
+    experimental: {
+        agentUpgrade: 'security',
+    },
 };
 
 export default nextConfig;

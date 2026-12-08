@@ -8,6 +8,8 @@ Live site: <https://urlshortener.zaabinh.id.vn>. The deployment branch is **`mas
 Docker seminar: [learning guide](docker_integration.md),
 [English checkpoint report](docs/seminar-checkpoints.md), and
 [PowerShell demos with presentation pauses](scripts/seminar/README.md).
+For `Seminar_N1.pdf`, use the [chapter-by-chapter demo runbook](docs/SEMINAR_SLIDE_RUNBOOK.md):
+finish each chapter's theory, then run `scripts/seminar/present.ps1 -Chapter 1` (through 4).
 
 ```powershell
 docker compose up -d --build --wait --wait-timeout 180

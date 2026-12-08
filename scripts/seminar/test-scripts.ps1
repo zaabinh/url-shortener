@@ -35,6 +35,16 @@ try {
     Assert-Equal $caught $true 'Nonzero Docker exit throws'
 } finally { Remove-Item Function:docker }
 
+# Docker/Python short flags must reach the native command without abbreviation binding.
+function docker { $global:LASTEXITCODE = 0; return ($args -join '|') }
+try {
+    Assert-Equal (Invoke-Docker -Capture exec demo python -c 'print(1)') 'exec|demo|python|-c|print(1)' 'Python -c is retained'
+    Assert-Equal (Invoke-Docker -Capture start -a demo) 'start|-a|demo' 'Docker start -a is retained'
+    $ProjectName = 'url-shortener-test'
+    $composeFlags = Invoke-Compose -Capture exec demo python -c 'print(1)'
+    if ($composeFlags -notlike '*|exec|demo|python|-c|print(1)') { throw 'Compose consumed native Python flags.' }
+} finally { Remove-Item Function:docker }
+
 # Q at a presentation break must stop before executing the action.
 $ListSteps = $false
 $NonInteractive = $false

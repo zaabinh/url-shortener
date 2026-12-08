@@ -48,6 +48,42 @@ try {
     Copy-Item "$PSScriptRoot/*.ps1" "$fixture/scripts/seminar/"
     Set-Content "$fixture/.gitignore" ".seminar/`n.runner-result.json"
     Set-Content "$fixture/backend/checkpoint.txt" 'local source'
+
+    $originalRoot = $DemoRoot
+    $originalBase = $BaseUrl
+    $DemoRoot = $fixture
+    $BaseUrl = 'http://fixture.invalid'
+    $script:httpCalls = @()
+    $script:ownedReply = $false
+    function Invoke-RestMethod {
+        param($Method, $Uri, $WebSession, $Body, $TimeoutSec, $ContentType)
+        if ($WebSession -ne $script:DemoSession) { throw 'HTTP request lost the shared browser session.' }
+        $script:httpCalls += "$Method $Uri"
+        if ($Uri.EndsWith('/api/urls')) {
+            $reply = [pscustomobject]@{ id = '33333333-3333-4333-8333-333333333333'; short_code = 'abc' }
+            if ($script:ownedReply) { $reply | Add-Member short_path '/u/12345678901234567890123456789012/abc' }
+            return $reply
+        }
+    }
+    try {
+        $null = New-DemoUrl
+        Assert-Equal (Get-DemoPath abc) '/abc' 'Historical API redirect path'
+        Assert-Equal (Get-DemoCacheKey abc) 'url:abc' 'Historical API cache key'
+        Assert-Equal $script:httpCalls.Count 1 'Historical API does not initialize an ownership session'
+        New-Item -ItemType Directory "$fixture/backend/app/api" -Force | Out-Null
+        Set-Content "$fixture/backend/app/api/ownership.py" '# Fixture feature marker'
+        $script:ownedReply = $true
+        $null = New-DemoUrl
+        Assert-Equal (Get-DemoPath abc) '/u/12345678901234567890123456789012/abc' 'Current API preserves owner-scoped redirect'
+        Assert-Equal (Get-DemoCacheKey abc) 'url:u/12345678901234567890123456789012/abc' 'Current API preserves owner-scoped cache key'
+        Assert-Equal $script:httpCalls[1] 'Post http://fixture.invalid/api/session' 'Current API initializes cookies'
+        Invoke-DemoHttp -Method Delete -Uri "$BaseUrl/api/urls/abc"
+    } finally {
+        Remove-Item Function:Invoke-RestMethod
+        $DemoRoot = $originalRoot
+        $BaseUrl = $originalBase
+        Remove-Item -LiteralPath "$fixture/backend/app/api/ownership.py" -ErrorAction SilentlyContinue
+    }
     # Exercise real child-process parameter/env forwarding without running Docker.
     Set-Content "$fixture/scripts/seminar/08-compose.ps1" @'
 param([int]$FromStep = 1, [switch]$ListSteps, [switch]$NonInteractive,
@@ -92,6 +128,13 @@ Invoke-DemoStep 'Fixture Compose' { Invoke-Compose config --quiet }
     }
     if (-not $execution.Contains('fixture compose output')) { throw 'Child command output was lost.' }
     if ((Get-Content "$fixture/.seminar/compose.replay.yaml" -Raw) -notmatch '127.0.0.1:18089:8080') { throw 'Historical port override was not generated.' }
+    $heldLock = [IO.File]::Open("$fixture/.seminar/replay.lock", [IO.FileMode]::Open,
+        [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    try {
+        $busy = Invoke-FixtureRunner @('-Phase', '0', '-SourceOnly', '-NonInteractive') -ExpectFailure
+        if (-not $busy.Contains('Another replay is using this source')) { throw 'Concurrent replay did not explain its refusal.' }
+        Assert-Equal (Get-Content "$fixture/.seminar/source/backend/checkpoint.txt") 'compose source' 'Concurrent replay cannot switch active source'
+    } finally { $heldLock.Dispose() }
     Set-Content "$fixture/.seminar/source/backend/checkpoint.txt" 'presenter edits'
     $dirty = Invoke-FixtureRunner @('-Phase', '0', '-SourceOnly', '-NonInteractive') -ExpectFailure
     if (-not $dirty.Contains('Replay source has edits')) { throw 'Dirty-worktree refusal was not explained.' }
@@ -100,6 +143,35 @@ Invoke-DemoStep 'Fixture Compose' { Invoke-Compose config --quiet }
     if (-not $missing.Contains('Command failed')) { throw 'Missing tag did not stop execution.' }
     $noPhase = Invoke-FixtureRunner @('-NonInteractive') -ExpectFailure
     if (-not $noPhase.Contains('Pass -Phase')) { throw 'Noninteractive selection must not prompt.' }
+
+    # The slide controller must group phases, preserve preview, and stop on failure.
+    Set-Content "$fixture/scripts/seminar/run.ps1" @'
+param([int]$Phase, [switch]$ListSteps, [switch]$NonInteractive, [switch]$ShowDiff,
+      [string]$ProjectName, [string]$Prefix, [int]$HttpPort, [int]$BackendPort, [int]$DatabasePort)
+if ($ListSteps) { return }
+if ($ProjectName -ne 'url-shortener-slides-test' -or $HttpPort -ne 18089) { exit 8 }
+Add-Content "$PSScriptRoot/../../chapter-calls.txt" $Phase
+if ($Phase -eq 8) { exit 7 }
+'@
+    $chapterArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$fixture/scripts/seminar/present.ps1",
+        '-ProjectName', 'url-shortener-slides-test', '-HttpPort', '18089')
+    $null = & $shell @chapterArgs -Chapter 3 -ListSteps
+    Assert-Equal $LASTEXITCODE 0 'Chapter preview succeeds'
+    Assert-Equal (Test-Path "$fixture/chapter-calls.txt") $false 'Chapter preview does not execute phases'
+    $null = & $shell @chapterArgs -Chapter 2 -NonInteractive
+    Assert-Equal $LASTEXITCODE 0 'Chapter execution succeeds'
+    Assert-Equal ((Get-Content "$fixture/chapter-calls.txt") -join ',') '5,6,7' 'Network/volume demo runs at one chapter boundary'
+    $oldPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $null = & $shell @chapterArgs -Chapter 3 -NonInteractive 2>&1
+        $chapterExit = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $oldPreference }
+    if ($chapterExit -eq 0) { throw 'Chapter ignored a phase failure.' }
+    Assert-Equal ((Get-Content "$fixture/chapter-calls.txt") -join ',') '5,6,7,8' 'Failed phase stops the remaining chapter'
+    $null = & $shell @chapterArgs -Chapter 5 -NonInteractive
+    Assert-Equal $LASTEXITCODE 0 'Conclusion needs no demo'
+    Assert-Equal ((Get-Content "$fixture/chapter-calls.txt") -join ',') '5,6,7,8' 'Conclusion does not execute phases'
     Write-Host 'PASS: checkpoint preview, historical checkout, source preservation, child output and Compose port configuration'
 } finally {
     # Delete only the unique fixture rooted in the OS temporary directory.

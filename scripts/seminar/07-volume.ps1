@@ -33,6 +33,11 @@ Invoke-DemoStep 'Replace the container while preserving the named volume; verify
 }
 Invoke-DemoStep 'Create a SQL backup independently of the live volume' {
     Invoke-Docker exec "$Prefix-pg" pg_dump -U shortener_user -d url_shortener -f /tmp/seminar.sql
-    Invoke-Docker cp "${Prefix}-pg:/tmp/seminar.sql" "$DemoRoot/seminar-backup.sql"
-    Write-Host 'Backup written to seminar-backup.sql; volume persistence is not a backup strategy.'
+    # Historical tags do not ignore generated backups; keep artifacts outside source.
+    $backupDirectory = Join-Path $SeminarControllerRoot '.seminar/backups'
+    Show-DemoCommand New-Item @('-ItemType', 'Directory', '-Path', $backupDirectory, '-Force')
+    New-Item -ItemType Directory -Path $backupDirectory -Force | Out-Null
+    $backupPath = Join-Path $backupDirectory "$Prefix-backup.sql"
+    Invoke-Docker cp "${Prefix}-pg:/tmp/seminar.sql" $backupPath
+    Write-Host "Backup written to $backupPath; volume persistence is not a backup strategy."
 }

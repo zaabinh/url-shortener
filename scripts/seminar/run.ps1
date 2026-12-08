@@ -32,6 +32,16 @@ if (-not $PSBoundParameters.ContainsKey('Phase')) {
     if (-not [int]::TryParse($selection, [ref]$number) -or $number -lt 0 -or $number -gt 11) { throw 'Choose a phase from 0 to 11.' }
     $Phase = $number
 }
+$replayLock = $null
+if (-not $ListSteps) {
+    $stateDirectory = Split-Path $source
+    New-Item -ItemType Directory -Path $stateDirectory -Force | Out-Null
+    try {
+        $replayLock = [IO.File]::Open((Join-Path $stateDirectory 'replay.lock'), [IO.FileMode]::OpenOrCreate,
+            [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    } catch { throw 'Another replay is using this source. Finish that run before starting another phase.' }
+}
+try {
 $name = $checkpointNames[$Phase]
 $tag = "refs/tags/seminar/$name"
 $phaseScript = Join-Path $PSScriptRoot "$name.ps1"
@@ -121,4 +131,7 @@ services:
     $env:SEMINAR_SOURCE_ROOT = $oldSource
     $env:SEMINAR_HTTP_PORT = $oldPort
     $env:SEMINAR_COMPOSE_OVERRIDE = $oldOverride
+}
+} finally {
+    if ($replayLock) { $replayLock.Dispose() }
 }

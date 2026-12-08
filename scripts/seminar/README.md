@@ -4,6 +4,22 @@ Use Windows PowerShell 5.1 or PowerShell 7 with Docker Desktop running Linux
 containers, Git, and Compose 2.24.4+ (for the replay port overlay). Keep this
 checkout as the controller so all presentation scripts remain available.
 
+## Demo only at chapter boundaries
+
+For the 30-page `Seminar_N1.pdf`, follow the Vietnamese
+[slide runbook](../../docs/SEMINAR_SLIDE_RUNBOOK.md). Finish the theory first,
+then run one chapter command after slides 13, 18, 23, and at the demo slide 24:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/present.ps1 -Chapter 1 -ShowDiff
+# Later, after finishing each next chapter: -Chapter 2, -Chapter 3, -Chapter 4.
+```
+
+`present.ps1 -ListSteps` lists the chapter mapping. `-Chapter N -ListSteps`
+previews its phases; `-NonInteractive` runs a rehearsal without presentation
+pauses. Chapters 1-4 must run in order. Chapter 5 is conclusion/Q&A and executes
+no demo. Resource/port options are the same as `run.ps1`.
+
 ## Replay the historical source
 
 `run.ps1` checks out the selected `seminar/*` tag in `.seminar/source`, a separate
@@ -60,6 +76,10 @@ changes in the replay worktree. Commit/stash replay edits before switching again
 It does not reset Docker data or rewrite tags. Stop the demo stack before moving
 backward to an earlier architecture; existing volumes and running services retain
 their state. Use the reset instructions below when you need a clean rehearsal.
+Only one phase can prepare/use the replay source at a time. A second invocation
+reports `Another replay is using this source`; wait for the first one to finish.
+Read-only previews can still run. For independent rehearsals, use a separate clone
+or controller worktree with different Docker project/prefix/ports.
 
 ## Run a phase against the current checkout
 
@@ -78,6 +98,7 @@ remove the stack. Redis outage checks restore Redis in `finally` on ordinary err
 | Script | Purpose and prerequisites |
 |---|---|
 | run.ps1 | Select a historical source checkpoint and execute its demo with visible commands/output |
+| present.ps1 | Group historical phases into the four end-of-chapter demos from Seminar_N1.pdf |
 | 00-local.ps1 | Existing backend/.venv, configured local PostgreSQL; start the local API in another terminal before its final step |
 | 00-reset.ps1 | Preview/reset seminar resources; see reset instructions below |
 | 01-problem.ps1 | Python on PATH; create ignored .venv-empty with no packages |

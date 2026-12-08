@@ -6,7 +6,10 @@ param([int]$FromStep = 1, [switch]$ListSteps, [switch]$NonInteractive,
 Invoke-DemoStep 'Confirm the local Python environment and application contract' {
     Invoke-LocalPython --version
     Write-Host 'Use backend/.env for PostgreSQL; set REDIS_URL= to disable cache.'
-    Write-Host 'POST/list/delete: /api/urls. Redirect: /{short_code}. Health: /app/health.'
+    Write-Host 'POST/list/delete: /api/urls. Health: /app/health.'
+    if (Test-Path "$DemoRoot/backend/app/api/ownership.py") {
+        Write-Host 'Initialize /api/session and retain cookies. Redirect: /u/{owner_id}/{short_code}.'
+    } else { Write-Host 'Historical redirect: /{short_code}.' }
 }
 Invoke-DemoStep 'Install the hashed dev lock and run backend unit tests' {
     Push-Location "$DemoRoot/backend"

@@ -319,8 +319,8 @@ localhost IPv6 probe delay observed during rehearsal.
 
 Manual phases stop on name conflicts. Phase 7 intentionally removes the disposable
 database's anonymous volume, proves its marker is lost, then verifies a named-volume
-marker survives replacement. Its exported backup, `seminar-backup.sql`, is ignored
-by Git. Phase 8 uses `docker/compose.phase08.yaml` to disable Redis on the final
+marker survives replacement. Its exported backup, `.seminar/backups/<prefix>-backup.sql`,
+stays outside the replay source and is ignored by Git. Phase 8 uses `docker/compose.phase08.yaml` to disable Redis on the final
 branch. Its `!override` merge requires Compose 2.24.4+. Phase 9 uses the main file
 alone. Use a fresh project or reset before moving backward from phase 9 to phase 8,
 otherwise a previously running Redis can remain.

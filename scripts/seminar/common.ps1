@@ -64,16 +64,29 @@ function Invoke-DemoStep([string]$Title, [scriptblock]$Action) {
     Write-Host '[STEP COMPLETE]' -ForegroundColor Green
 }
 
+function Get-DemoNativeOptions([object[]]$Arguments) {
+    # PowerShell parameter abbreviations would otherwise consume native -c/-a flags.
+    $options = @{ Capture = $false; AllowFailure = $false; Arguments = @() }
+    $index = 0
+    while ($index -lt $Arguments.Count -and $Arguments[$index] -in @('-Capture', '-AllowFailure')) {
+        $options[([string]$Arguments[$index]).Substring(1)] = $true
+        $index++
+    }
+    if ($index -lt $Arguments.Count) { $options.Arguments = @($Arguments[$index..($Arguments.Count - 1)]) }
+    return $options
+}
+
 function Invoke-Docker {
-    param([switch]$Capture, [switch]$AllowFailure)
-    Invoke-DemoCommand -FilePath docker -CommandArguments $args -Capture:$Capture -AllowFailure:$AllowFailure
+    $options = Get-DemoNativeOptions $args
+    Invoke-DemoCommand -FilePath docker -CommandArguments $options.Arguments -Capture:$options.Capture -AllowFailure:$options.AllowFailure
 }
 
 function Invoke-Compose {
-    param([switch]$Capture, [switch]$AllowFailure)
+    $options = Get-DemoNativeOptions $args
     $files = @('-f', "$DemoRoot/compose.yaml")
     if ($env:SEMINAR_COMPOSE_OVERRIDE) { $files += @('-f', $env:SEMINAR_COMPOSE_OVERRIDE) }
-    Invoke-Docker -Capture:$Capture -AllowFailure:$AllowFailure compose --project-directory $DemoRoot @files -p $ProjectName @args
+    $composeArgs = @('compose', '--project-directory', $DemoRoot) + $files + @('-p', $ProjectName) + $options.Arguments
+    Invoke-DemoCommand -FilePath docker -CommandArguments $composeArgs -Capture:$options.Capture -AllowFailure:$options.AllowFailure
 }
 
 function Show-DemoFile([string]$Path) {

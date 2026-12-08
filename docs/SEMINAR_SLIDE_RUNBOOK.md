@@ -10,10 +10,10 @@ Không chạy demo xen giữa từng slide.
 | Chương | Slide trình bày | Thời điểm chuyển sang demo | Lệnh | Các phase được chạy |
 |---|---|---|---|---|
 | Mở đầu | 1–2 | Không demo | — | — |
-| 1. Docker Fundamentals | 3–13 | Sau khi nói xong trang 13, trước trang 14 | `Demo-Chuong 1` | 01 → 02 → 03 → 04 |
-| 2. Network và Volume | 14–18 | Sau khi nói xong trang 18, trước trang 19 | `Demo-Chuong 2` | 05 → 06 → 07 |
-| 3. Compose và tích hợp | 19–23 | Sau khi nói xong trang 23, trước trang 24 | `Demo-Chuong 3` | 08 → 09 → 10 |
-| 4. Demo ứng dụng | 24 | Giữ trang 24 làm trang dẫn, rồi chuyển sang trình duyệt/terminal | `Demo-Chuong 4` | 11 |
+| 1. Docker Fundamentals | 3–13 | Sau khi nói xong trang 13, trước trang 14 | `.\demo 1` | 01 → 02 → 03 → 04 |
+| 2. Network và Volume | 14–18 | Sau khi nói xong trang 18, trước trang 19 | `.\demo 2` | 05 → 06 → 07 |
+| 3. Compose và tích hợp | 19–23 | Sau khi nói xong trang 23, trước trang 24 | `.\demo 3` | 08 → 09 → 10 |
+| 4. Demo ứng dụng | 24 | Giữ trang 24 làm trang dẫn, rồi chuyển sang trình duyệt/terminal | `.\demo 4` | 11 |
 | 5. Tổng kết | 25–30 | Không thêm thí nghiệm; kết luận và hỏi đáp | — | — |
 
 Chương 4 chỉ có một slide dẫn nên phần nội dung chính là demo ứng dụng hoàn chỉnh.
@@ -41,7 +41,7 @@ if (-not (Test-Path backend/.venv/Scripts/python.exe)) {
 }
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/test-scripts.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/present.ps1 -ListSteps
+.\demo -ListSteps
 ```
 
 Phải có đủ tag từ `seminar/00-local` đến `seminar/11-final`. Không checkout tag
@@ -91,7 +91,7 @@ tra cổng. Lần đầu có thể lâu do mạng; đo thời gian trên máy th
 
 ```powershell
 1..4 | ForEach-Object {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/present.ps1 -Chapter $_ -NonInteractive
+    & .\demo.cmd $_ -NonInteractive
     if ($LASTEXITCODE -ne 0) { throw "Dừng tập thử ở chương $_; đọc lỗi trước khi chạy tiếp." }
 }
 ```
@@ -113,23 +113,28 @@ prune` hoặc `docker volume prune` để chạy kịch bản này.
 
 ## 3. Lệnh sử dụng trên sân khấu
 
-Khai báo một lần trong cửa sổ PowerShell dùng để trình bày:
+Mở PowerShell tại thư mục gốc repository. Không cần khai báo hàm; dùng lệnh
+ngắn theo số chương. Chỉ chạy một dòng ở đúng mốc cuối chương tương ứng:
 
 ```powershell
-function Demo-Chuong([int]$So) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/present.ps1 -Chapter $So -ShowDiff
-    if ($LASTEXITCODE -ne 0) { throw "Chương $So chưa hoàn tất; kiểm tra lỗi trước khi chuyển chương." }
-}
+.\demo 1    # Sau trang 13
+.\demo 2    # Sau trang 18
+.\demo 3    # Sau trang 23
+.\demo 4    # Trang Demo 24
 ```
 
-Lệnh tương đương khi không dùng hàm:
+Các tùy chọn thường dùng:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/present.ps1 -Chapter 1 -ShowDiff
+.\demo -ListSteps        # Xem bản đồ chương
+.\demo 1 -ListSteps      # Xem trước, chưa chạy demo
+.\demo 1 -ShowDiff       # Hiện thêm diff source
+.\demo 1 -NonInteractive # Tập thử không dừng chờ Enter
 ```
 
-Mỗi phase hiện tag, commit và source thay đổi. Mỗi bước in `[STEP SCRIPT]`, chờ
-Enter rồi mới thực thi. Lệnh thực tế hiện ở dòng `PS>`, sau đó là `[OUTPUT]`,
+Mỗi phase hiện tag, commit và source thay đổi. Mỗi bước hiện mục tiêu, chờ Enter
+rồi mới thực thi. Mã điều khiển chỉ hiện khi dùng `-ListSteps`. Lệnh thực tế
+hiện ở dòng `PS>`, sau đó là `[OUTPUT]`,
 `[EXIT N]` và các dòng `PASS`. Không cần gõ lại các lệnh Docker đã được script
 thực hiện. `Q` dừng trước bước kế tiếp; lỗi bất ngờ dừng cả chương.
 
@@ -144,7 +149,7 @@ chờ thông báo `Chapter N complete` và kiểm tra lệnh đã thành công.
 Bây giờ nhóm gom các khái niệm đó vào một thí nghiệm trên chính backend.”
 
 ```powershell
-Demo-Chuong 1
+.\demo 1
 ```
 
 | Phase | Chỉ vào source/lệnh nào | Kết quả cần cho khán giả thấy | Câu chốt |
@@ -175,7 +180,7 @@ container → dịch vụ host qua `host.docker.internal` trên Docker Desktop.
 và tạo lại database hai lần: một lần bỏ dữ liệu, một lần giữ named volume.”
 
 ```powershell
-Demo-Chuong 2
+.\demo 2
 ```
 
 | Phase | Source/lệnh cần nhìn | Kết quả mong đợi |
@@ -204,7 +209,7 @@ Nói hết trang 19–23: Compose, Redis, healthcheck rồi sơ đồ tổng th�
 HIT vẫn có kiểm tra PostgreSQL và đếm click, tránh nói Redis loại bỏ toàn bộ query.
 
 ```powershell
-Demo-Chuong 3
+.\demo 3
 ```
 
 | Phase | Nội dung demo | Bằng chứng cần đọc |
@@ -231,7 +236,7 @@ giao diện, rồi chứng minh dữ liệu tồn tại sau khi tạo lại toà
 ## 7. Kịch bản chương 4 — trang Demo 24
 
 ```powershell
-Demo-Chuong 4
+.\demo 4
 ```
 
 Ở bước đầu phase 11, khi script in `Open http://localhost:18080 manually`, chuyển

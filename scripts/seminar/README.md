@@ -11,12 +11,13 @@ For the 30-page `Seminar_N1.pdf`, follow the Vietnamese
 then run one chapter command after slides 13, 18, 23, and at the demo slide 24:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/present.ps1 -Chapter 1 -ShowDiff
-# Later, after finishing each next chapter: -Chapter 2, -Chapter 3, -Chapter 4.
+.\demo 1
+# Later, after finishing each next chapter: .\demo 2, .\demo 3, .\demo 4.
 ```
 
-`present.ps1 -ListSteps` lists the chapter mapping. `-Chapter N -ListSteps`
-previews its phases; `-NonInteractive` runs a rehearsal without presentation
+The root `demo.cmd` launcher accepts a chapter number and forwards options:
+`.\demo -ListSteps` lists chapters, `.\demo 1 -ListSteps` previews a chapter,
+and `.\demo 1 -ShowDiff` includes source diffs. `-NonInteractive` runs a rehearsal without presentation
 pauses. Chapters 1-4 must run in order. Chapter 5 is conclusion/Q&A and executes
 no demo. Resource/port options are the same as `run.ps1`.
 
@@ -49,11 +50,15 @@ Without `-Phase`, the runner asks you to select 0-11. Use `-Phase` with
 `-FromStep N` and `-NonInteractive` are forwarded to the chosen phase.
 
 The runner prints the exact Git command, checkpoint commit and changed files.
-Each step displays `[STEP SCRIPT]` before the Enter prompt. Executed external
-commands expand their arguments on a `PS> & ...` line, followed by `[OUTPUT]`
+Each step displays its purpose before the Enter prompt. `-ListSteps` also shows
+the step's script. Executed external commands expand their arguments on a `PS> ...` line, followed by `[OUTPUT]`
 and `[EXIT N]`. Output stays visible even when a test captures it for an
 assertion. SQL input and HTTP request/response JSON are displayed too. A nonzero
 exit stops the demo unless the lesson explicitly expects failure.
+Commands omit unnecessary quotes and use paths relative to the current directory
+where possible. Internal PowerShell launcher lines are hidden; the commands and
+output from the actual demo remain visible. Arguments with spaces or PowerShell
+metacharacters retain the quoting needed to copy the command safely.
 
 Defaults are project `url-shortener-replay`, manual prefix `seminar-replay`,
 HTTP port `18080`, manual backend port `18001`, and manual PostgreSQL port `15433`.

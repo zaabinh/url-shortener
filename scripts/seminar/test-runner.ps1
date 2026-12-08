@@ -28,9 +28,22 @@ try {
     } 6>&1)
     Assert-Equal ($script:capturedProbe -join ',') 'visible result' 'Captured native output'
     $display = $transcript -join "`n"
-    foreach ($marker in @('PS> &', '[OUTPUT]', 'visible result', '[EXIT 0]')) {
+    foreach ($marker in @('PS> ', '[OUTPUT]', 'visible result', '[EXIT 0]')) {
         if (-not $display.Contains($marker)) { throw "Presentation output missing: $marker" }
     }
+    $plainCommand = @(Show-DemoCommand docker @('compose', 'up', '-d') 6>&1) -join "`n"
+    Assert-Equal $plainCommand 'PS> docker compose up -d' 'Simple commands have no unnecessary quotes'
+    function Test-DisplayedArguments { return (ConvertTo-Json -InputObject @($args) -Compress) }
+    try {
+        $literalArguments = @('plain', 'with space', "O'Reilly", '$HOME', 'x; Write-Output injected', '@value', 'a,b', '')
+        $commandDisplay = @(Show-DemoCommand Test-DisplayedArguments $literalArguments 6>&1) -join "`n"
+        $roundTrip = & ([scriptblock]::Create($commandDisplay.Substring(4)))
+        Assert-Equal $roundTrip (ConvertTo-Json -InputObject $literalArguments -Compress) 'Displayed arguments preserve literal PowerShell characters'
+    } finally { Remove-Item Function:Test-DisplayedArguments }
+    $shortPath = @(Show-DemoCommand git @('-C', (Get-Location).Path, 'status') 6>&1) -join "`n"
+    Assert-Equal $shortPath 'PS> git -C . status' 'Current-directory paths are shortened'
+    $quietOutput = @(Invoke-DemoCommand $shell @('-NoProfile', '-Command', "Write-Output 'child result'; exit 0") -HideCommand 6>&1) -join "`n"
+    Assert-Equal $quietOutput 'child result' 'Internal launchers retain child output without duplicate headers'
     $stdinResult = Invoke-DemoCommand $shell @('-NoProfile', '-Command', '[Console]::In.ReadToEnd()') -InputText "SELECT 'quoted value';" -Capture
     Assert-Equal ([string]$stdinResult).Trim() "SELECT 'quoted value';" 'SQL-style stdin preserves quotes'
     $stderrResult = @(Invoke-DemoCommand $shell @('-NoProfile', '-Command', "[Console]::Error.WriteLine('stderr line'); [Console]::Error.WriteLine(); exit 0") -Capture)
@@ -46,6 +59,7 @@ try {
 
     New-Item -ItemType Directory -Path "$fixture/scripts/seminar", "$fixture/backend" -Force | Out-Null
     Copy-Item "$PSScriptRoot/*.ps1" "$fixture/scripts/seminar/"
+    Copy-Item "$SeminarControllerRoot/demo.cmd" "$fixture/demo.cmd"
     Set-Content "$fixture/.gitignore" ".seminar/`n.runner-result.json"
     Set-Content "$fixture/backend/checkpoint.txt" 'local source'
 
@@ -172,6 +186,16 @@ if ($Phase -eq 8) { exit 7 }
     $null = & $shell @chapterArgs -Chapter 5 -NonInteractive
     Assert-Equal $LASTEXITCODE 0 'Conclusion needs no demo'
     Assert-Equal ((Get-Content "$fixture/chapter-calls.txt") -join ',') '5,6,7,8' 'Conclusion does not execute phases'
+    $null = & "$fixture/demo.cmd" 5 -NonInteractive
+    Assert-Equal $LASTEXITCODE 0 'Short launcher accepts a positional chapter'
+    $oldPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $null = & "$fixture/demo.cmd" 3 -NonInteractive -ProjectName url-shortener-slides-test -HttpPort 18089 2>&1
+        $launcherExit = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $oldPreference }
+    if ($launcherExit -eq 0) { throw 'Short launcher swallowed a failed chapter exit.' }
+    Write-Host 'PASS: short launcher forwards options and failure exit codes'
     Write-Host 'PASS: checkpoint preview, historical checkout, source preservation, child output and Compose port configuration'
 } finally {
     # Delete only the unique fixture rooted in the OS temporary directory.

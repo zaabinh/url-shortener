@@ -126,7 +126,7 @@ services:
     if ($NonInteractive) { $childArgs += '-NonInteractive' }
     $shell = (Get-Process -Id $PID).Path
     Write-Host "Demo resources: project=$ProjectName; prefix=$Prefix; HTTP=$HttpPort; backend=$BackendPort; database=$DatabasePort"
-    Invoke-DemoCommand $shell $childArgs
+    Invoke-DemoCommand $shell $childArgs -HideCommand
 } finally {
     $env:SEMINAR_SOURCE_ROOT = $oldSource
     $env:SEMINAR_HTTP_PORT = $oldPort

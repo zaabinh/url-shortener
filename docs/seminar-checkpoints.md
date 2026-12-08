@@ -298,7 +298,8 @@ stays in place. `-SourceOnly` prepares code without running the demo. Replay use
 project `url-shortener-replay` and HTTP port 18080 by default; see the script guide
 for manual-container ports and reset selectors.
 
-Each numbered action prints a teaching objective, its script, and waits for Enter.
+Each numbered action prints a teaching objective and waits for Enter; preview
+mode also prints the step script. Use `.\demo 1` through `.\demo 4` for the slide chapters.
 Executed native commands show expanded arguments, output, and exit codes; captured
 SQL/cache results remain visible alongside assertions. HTTP responses show JSON.
 The next prompt is the presentation break. Q stops before an action. `-ListSteps`

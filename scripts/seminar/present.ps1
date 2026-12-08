@@ -23,8 +23,8 @@ if (-not $PSBoundParameters.ContainsKey('Chapter')) {
         $item = $chapters[$number]
         Write-Host "Chapter $number`: $($item.Title); after slide $($item.AfterSlide); phases $($item.Phases -join ', ')"
     }
-    if ($NonInteractive -and -not $ListSteps) { throw 'Pass -Chapter when using -NonInteractive.' }
-    Write-Host 'Pass -Chapter 1..5. Run chapters 1..4 in order, only after finishing their slides.'
+    if ($NonInteractive -and -not $ListSteps) { throw 'Choose a chapter, for example: .\demo 1 -NonInteractive.' }
+    Write-Host 'Run .\demo 1 through .\demo 4 in order, only after finishing each chapter''s slides.'
     return
 }
 $selected = $chapters[$Chapter]
@@ -42,6 +42,6 @@ foreach ($phase in $selected.Phases) {
     if ($NonInteractive) { $runnerArgs += '-NonInteractive' }
     if ($ShowDiff) { $runnerArgs += '-ShowDiff' }
     # A failed phase must stop the chapter before dependent phases are run.
-    Invoke-DemoCommand $shell $runnerArgs
+    Invoke-DemoCommand $shell $runnerArgs -HideCommand
 }
 Write-Host "Chapter $Chapter complete. Return to the slides; start the next chapter's demo only at its end." -ForegroundColor Green

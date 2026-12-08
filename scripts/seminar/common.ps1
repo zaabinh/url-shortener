@@ -9,20 +9,34 @@ $script:DemoUrls = @{}
 
 function Show-DemoCommand([string]$FilePath, [string[]]$CommandArguments, [string]$InputText, [string]$Suffix) {
     $tokens = @($FilePath) + @($CommandArguments)
-    $quoted = @($tokens | ForEach-Object { "'" + ([string]$_).Replace("'", "''") + "'" })
+    $directory = (Get-Location).Path.TrimEnd('\', '/')
+    $formatted = @($tokens | ForEach-Object {
+        $token = [string]$_
+        if ($token.Equals($directory, [StringComparison]::OrdinalIgnoreCase)) { $token = '.' }
+        elseif ($token.StartsWith($directory + '\', [StringComparison]::OrdinalIgnoreCase) -or
+                $token.StartsWith($directory + '/', [StringComparison]::OrdinalIgnoreCase)) {
+            $token = '.' + $token.Substring($directory.Length)
+        }
+        if ($token -cmatch '^[A-Za-z0-9_./:\\=+-]+$') { $token }
+        else { "'" + $token.Replace("'", "''") + "'" }
+    })
+    $command = $formatted -join ' '
+    if ($formatted[0].StartsWith("'")) { $command = '& ' + $command }
     if ($InputText) {
         Write-Host "@'" -ForegroundColor DarkCyan
         Write-Host $InputText
-        Write-Host "'@ | & $($quoted -join ' ')" -ForegroundColor Cyan
-    } else { Write-Host "PS> & $($quoted -join ' ')$Suffix" -ForegroundColor Cyan }
+        Write-Host "'@ | $command" -ForegroundColor Cyan
+    } else { Write-Host "PS> $command$Suffix" -ForegroundColor Cyan }
 }
 
 function Invoke-DemoCommand {
     param([string]$FilePath, [string[]]$CommandArguments, [string]$InputText,
-          [switch]$Capture, [switch]$AllowFailure)
+          [switch]$Capture, [switch]$AllowFailure, [switch]$HideCommand)
     if (-not (Get-Command $FilePath -ErrorAction SilentlyContinue)) { throw "Command not found: $FilePath" }
-    Show-DemoCommand $FilePath $CommandArguments $InputText
-    Write-Host '[OUTPUT]' -ForegroundColor DarkCyan
+    if (-not $HideCommand) {
+        Show-DemoCommand $FilePath $CommandArguments $InputText
+        Write-Host '[OUTPUT]' -ForegroundColor DarkCyan
+    }
     $captured = New-Object 'System.Collections.Generic.List[object]'
     $seen = $false
     $oldPreference = $ErrorActionPreference
@@ -42,8 +56,10 @@ function Invoke-DemoCommand {
         }
         $commandExit = $LASTEXITCODE
     } finally { $ErrorActionPreference = $oldPreference }
-    if (-not $seen) { Write-Host '(no output)' -ForegroundColor DarkGray }
-    Write-Host "[EXIT $commandExit]" -ForegroundColor $(if ($commandExit -eq 0) { 'Green' } else { 'Yellow' })
+    if (-not $HideCommand) {
+        if (-not $seen) { Write-Host '(no output)' -ForegroundColor DarkGray }
+        Write-Host "[EXIT $commandExit]" -ForegroundColor $(if ($commandExit -eq 0) { 'Green' } else { 'Yellow' })
+    }
     if ($commandExit -ne 0 -and -not $AllowFailure) { throw "Command failed (exit $commandExit): $FilePath" }
     if ($Capture) { $captured.ToArray() }
 }
@@ -52,11 +68,14 @@ function Invoke-DemoStep([string]$Title, [scriptblock]$Action) {
     $script:DemoStep++
     Write-Host ("[{0}] {1}" -f $script:DemoStep, $Title) -ForegroundColor Cyan
     if ($script:DemoStep -lt $FromStep) { Write-Host '[SKIPPED]'; return }
-    Write-Host '[STEP SCRIPT]' -ForegroundColor DarkCyan
-    Write-Host $Action.ToString().Trim()
-    if ($ListSteps) { Write-Host '[PREVIEW: not executed]'; return }
+    if ($ListSteps) {
+        Write-Host '[STEP SCRIPT]' -ForegroundColor DarkCyan
+        Write-Host $Action.ToString().Trim()
+        Write-Host '[PREVIEW: not executed]'
+        return
+    }
     if (-not $NonInteractive) {
-        $answer = Read-Host 'Enter to run these commands (Q to stop)'
+        $answer = Read-Host 'Enter to run (Q to stop)'
         if ($answer -eq 'q') { throw 'Demo stopped by presenter. No later steps were run.' }
     }
     # Helpers display their output even when it is captured by assertions/variables.
@@ -90,7 +109,7 @@ function Invoke-Compose {
 }
 
 function Show-DemoFile([string]$Path) {
-    Write-Host "PS> Get-Content -LiteralPath '$($Path.Replace("'", "''"))'" -ForegroundColor Cyan
+    Show-DemoCommand Get-Content @('-LiteralPath', $Path)
     Write-Host '[OUTPUT]' -ForegroundColor DarkCyan
     Get-Content -LiteralPath $Path | Out-Host
 }

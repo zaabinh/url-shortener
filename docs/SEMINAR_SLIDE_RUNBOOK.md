@@ -5,6 +5,11 @@ thứ tự trang trong PDF. Quy tắc trình bày: nói hết lý thuyết của
 mới chuyển sang source/terminal; kết thúc demo thì trở lại slide của chương sau.
 Không chạy demo xen giữa từng slide.
 
+Kịch bản terminal thủ công mới nằm trong [cmd.md](../cmd.md): chương 1 chạy backend/frontend
+với port mapping và database trên host; chương 2 chuyển database vào network/volume;
+chương 3 chạy Compose, xem cache MISS/HIT rồi cập nhật Vultr. Tài liệu bên dưới và
+`.\demo` vẫn mô tả cách replay các checkpoint lịch sử.
+
 ## 1. Bản đồ slide và demo
 
 | Chương | Slide trình bày | Thời điểm chuyển sang demo | Lệnh | Các phase được chạy |

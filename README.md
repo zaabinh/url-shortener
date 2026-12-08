@@ -9,6 +9,8 @@ Docker seminar: [learning guide](docker_integration.md),
 [manual commands by chapter](cmd.md),
 [English checkpoint report](docs/seminar-checkpoints.md), and
 [PowerShell demos with presentation pauses](scripts/seminar/README.md).
+The [manual three-chapter flow](cmd.md) covers host-database access with port mapping,
+Docker networks and persistent volumes, then local Compose cache MISS/HIT and a quick Vultr update.
 For `Seminar_N1.pdf`, use the [chapter-by-chapter demo runbook](docs/SEMINAR_SLIDE_RUNBOOK.md):
 finish each chapter's theory, then run `.\demo 1` (through `.\demo 4`) from PowerShell at the repository root.
 

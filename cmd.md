@@ -1,222 +1,250 @@
-﻿# Lệnh demo theo từng chương — Seminar Docker
+﻿# Lệnh demo seminar — 3 chương
 
-Chạy bằng **PowerShell** tại thư mục gốc `url-shortener`, sau khi mở Docker Desktop. Chỉ chuyển sang terminal **ở cuối mỗi chương**. Chạy lần lượt chương 1–4 bằng source hiện tại trên `master`.
+Chạy **PowerShell tại thư mục gốc project**, Docker Desktop ở chế độ Linux containers. Chỉ demo ở cuối mỗi chương: chương 1 sau slide 13, chương 2 sau slide 18, chương 3 sau slide 23; phần ứng dụng trên slide 24 có thể trình bày ngay sau đó.
 
-Demo dùng cổng **18080** và tên `cmd-demo-*`, tách khỏi ứng dụng đang chạy ở `localhost:3000`. Các tên demo phải chưa tồn tại ở lần chạy đầu.
+Luồng này dùng source hiện tại trên `master`, cổng frontend **18080**, backend **18001**, tên `cmd-demo-*`. Các tên này phải chưa tồn tại ở lần chạy đầu. Script `.\demo` vẫn replay checkpoint lịch sử theo [runbook cũ](docs/SEMINAR_SLIDE_RUNBOOK.md); luồng thủ công bên dưới là kịch bản ba chương mới.
 
-Để tự động quay về source của từng checkpoint, hiện lệnh và kết quả, dùng `.\demo 1` đến `.\demo 4` **thay cho luồng thủ công bên dưới**. Xem [kịch bản theo slide](docs/SEMINAR_SLIDE_RUNBOOK.md).
+## Chuẩn bị trước buổi demo
 
-## Chương 1 — Docker Fundamentals (demo sau slide 13)
+### Database trên host cho chương 1
 
-**Build image frontend:**
+PostgreSQL phải chạy sẵn, có database và tài khoản cho demo. Backend trong container truy cập qua `host.docker.internal:<cổng host>`. Địa chỉ `localhost` bên trong backend là chính container backend.
+
+Nếu chưa có PostgreSQL trên host, có thể chuẩn bị một container publish cổng để mô phỏng dịch vụ database trên host:
 
 ```powershell
+docker run -d --name cmd-demo-hostdb -p 15432:5432 -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo_password -e POSTGRES_DB=url_shortener postgres:17-alpine
+docker exec cmd-demo-hostdb pg_isready -h 127.0.0.1 -U demo -d url_shortener
+```
+
+Chờ `accepting connections` trước khi tiếp tục; chạy lại `pg_isready` nếu database chưa sẵn sàng. Backend chương 1 vẫn đi qua **cổng host 15432**, không gọi container này qua network riêng. Tài khoản `demo/demo_password` chỉ dùng local.
+
+### Chuẩn bị hai file env
+
+Chỉ copy file mẫu nếu chưa có file tương ứng:
+
+```powershell
+if (!(Test-Path backend/.env.docker)) {
+    Copy-Item backend/.env.docker.example backend/.env.docker
+}
+if (!(Test-Path backend/.env.docker2)) {
+    Copy-Item backend/.env.docker2.example backend/.env.docker2
+}
+```
+
+Mở hai file để kiểm tra trước buổi trình bày. `.env.docker` phải khớp database đang chạy trên host; nếu dùng database riêng, sửa user, password, port và database name. Password có ký tự đặc biệt cần URL-encode khi đặt trong `DATABASE_URL`.
+
+| Biến | `backend/.env.docker` — chương 1 | `backend/.env.docker2` — chương 2 |
+|---|---|---|
+| `DATABASE_URL` | `postgresql+psycopg://demo:demo_password@host.docker.internal:15432/url_shortener` | `postgresql+psycopg://demo:demo_password@postgres:5432/url_shortener` |
+| `REDIS_URL` | `redis://127.0.0.1:6379/0` | `redis://127.0.0.1:6379/0` |
+| `BASE_URL` | `http://localhost:18080` | `http://localhost:18080` |
+| `CORS_ORIGINS` | `http://localhost:18080` | `http://localhost:18080` |
+| `OWNER_COOKIE_SECURE` | `false` | `false` |
+
+Chương 1–2 chưa chạy Redis: ứng dụng fallback về PostgreSQL khi cache không kết nối được. Chương 3 thêm Redis. Hai file env thật đã được `.gitignore` loại trừ; repository chỉ chứa file mẫu.
+
+## Chương 1 — Backend + frontend, port mapping, database trên host
+
+**1. Build hai image:**
+
+```powershell
+docker build -t url-shortener-backend:cmd-demo ./backend
 docker build -t url-shortener-frontend:cmd-demo ./frontend
-docker image ls url-shortener-frontend
 ```
 
-Kết quả: có image `url-shortener-frontend:cmd-demo`.
-
-**Chạy container chưa publish port:**
+**2. Chạy backend với `.env.docker`, publish cổng 18001:**
 
 ```powershell
-docker run -d --name cmd-demo-fe url-shortener-frontend:cmd-demo
-docker ps --filter name=cmd-demo-fe
+docker run -d --name cmd-demo-be --env-file ./backend/.env.docker -p 18001:8000 url-shortener-backend:cmd-demo
+docker logs --tail 15 cmd-demo-be
+curl.exe http://localhost:18001/app/health
+```
+
+Chờ log `Application startup complete`, health trả HTTP 200. Backend tự tạo/migrate bảng trên database đã cấu hình. Nếu lỗi kết nối, kiểm tra database host và `.env.docker` trước khi tiếp tục.
+
+**3. Chạy frontend, publish cổng 18080:**
+
+```powershell
+docker run -d --name cmd-demo-fe -p 18080:8080 -v "${PWD}/docker/nginx.host.conf:/etc/nginx/conf.d/default.conf:ro" url-shortener-frontend:cmd-demo
+docker port cmd-demo-be
 docker port cmd-demo-fe
+curl.exe http://localhost:18080/app/health
 ```
 
-Container chạy nhưng `docker port` không xuất mapping ra host. Chưa truy cập được qua cổng host của container này.
+Mở **http://localhost:18080**, tạo link `example.com`, copy và mở link để kiểm tra redirect.
 
-**Tạo lại container có port mapping:**
+Kết quả: cả hai container có port mapping. Nginx dùng file bind mount `docker/nginx.host.conf` để gọi `host.docker.internal:18001`; backend gọi database qua `host.docker.internal`. Chưa tạo network riêng. Nginx trong image lắng nghe `8080`, backend lắng nghe `8000`.
+
+**4. Quan sát lifecycle và cache build:**
 
 ```powershell
-docker stop cmd-demo-fe
-docker rm cmd-demo-fe
-docker run -d -p 18080:8080 --name cmd-demo-fe url-shortener-frontend:cmd-demo
-docker port cmd-demo-fe
-curl.exe -I http://localhost:18080/
+docker ps --filter name=cmd-demo
+docker restart cmd-demo-be
+docker build -t url-shortener-backend:cmd-demo ./backend
 ```
 
-Mở **http://localhost:18080**: thấy giao diện; chưa rút gọn được vì backend chưa chạy. Mapping `18080:8080`: cổng host bên trái, Nginx trong container bên phải. Không dùng `3000:3000` với image này.
+Container restart; lần build tiếp theo có các bước `CACHED` nếu source không đổi. Đây là **cache build image**, khác Redis cache ở chương 3.
 
-**Quan sát lifecycle và build cache:**
+## Chương 2 — Network + volume, `.env.docker2`, tạo lại container
+
+**1. Dừng và xóa hai container ứng dụng chương 1:**
 
 ```powershell
-docker logs --tail 10 cmd-demo-fe
-docker restart cmd-demo-fe
-docker build -t url-shortener-frontend:cmd-demo ./frontend
+docker stop cmd-demo-fe cmd-demo-be
+docker rm cmd-demo-fe cmd-demo-be
 ```
 
-Container khởi động lại; lần build thứ hai có các bước `CACHED` nếu source không đổi.
+Chưa xóa database host. Chương 2 dùng database mới trong volume riêng; dữ liệu chương 1 không tự chuyển sang.
 
-## Chương 2 — Network & Volume (demo sau slide 18)
-
-**Tạo mạng và gọi frontend bằng tên container:**
+**2. Tạo network, volume và PostgreSQL:**
 
 ```powershell
 docker network create cmd-demo-net
-docker network connect cmd-demo-net cmd-demo-fe
-docker run --rm --network cmd-demo-net alpine:3.22 wget -q -O /dev/null http://cmd-demo-fe:8080/
-docker network inspect cmd-demo-net
-```
-
-`wget` kết thúc thành công, không in nội dung vì ghi vào `/dev/null`; network có `cmd-demo-fe`. Container cùng mạng gọi nhau bằng tên DNS và cổng nội bộ `8080`, không cần port mapping giữa chúng.
-
-`host.docker.internal` dùng khi container gọi dịch vụ **trên host** ở Docker Desktop. Container gọi container cùng mạng thì dùng tên container hoặc service.
-
-**Ghi dữ liệu vào named volume:**
-
-```powershell
-docker volume create cmd-demo-data
-docker run --name cmd-demo-writer -v cmd-demo-data:/data alpine:3.22 sh -c "echo seminar > /data/note.txt"
-docker rm cmd-demo-writer
-docker run --rm -v cmd-demo-data:/data:ro alpine:3.22 cat /data/note.txt
-```
-
-Kết quả: vẫn in `seminar` dù container ghi đã bị xóa. Volume tồn tại độc lập với container.
-
-**Tạo bản sao ra host để phân biệt volume và backup:**
-
-```powershell
-New-Item -ItemType Directory -Force .seminar/backups
-docker create --name cmd-demo-backup -v cmd-demo-data:/data:ro alpine:3.22
-docker cp cmd-demo-backup:/data/note.txt .seminar/backups/cmd-note.txt
-docker rm cmd-demo-backup
-Get-Content .seminar/backups/cmd-note.txt
-```
-
-Host có bản sao `cmd-note.txt`, nội dung `seminar`. Volume giữ dữ liệu đang sử dụng; backup là bản sao riêng để khôi phục. Đây là demo sao chép **file tĩnh**; database đang chạy cần công cụ phù hợp như `pg_dump`.
-
-**Chạy PostgreSQL với volume riêng:**
-
-```powershell
 docker volume create cmd-demo-pg-data
 docker run -d --name cmd-demo-db --network cmd-demo-net --network-alias postgres -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo_password -e POSTGRES_DB=url_shortener -v cmd-demo-pg-data:/var/lib/postgresql/data postgres:17-alpine
 docker exec cmd-demo-db pg_isready -h 127.0.0.1 -U demo -d url_shortener
 ```
 
-Chờ đến khi thấy `accepting connections` mới chạy tiếp; nếu chưa sẵn sàng, chạy lại lệnh `pg_isready`. Dùng TCP `127.0.0.1` để kiểm tra PostgreSQL đã hoàn tất khởi tạo. User/password trên chỉ dành cho demo local. Không publish cổng PostgreSQL ra host.
+Chờ `accepting connections`. PostgreSQL không publish port; backend sẽ gọi bằng DNS `postgres:5432`.
 
-**Chạy backend, kết nối PostgreSQL qua network:**
+**3. Chạy lại backend bằng `.env.docker2`, frontend dùng cấu hình mặc định:**
 
 ```powershell
-docker build -t url-shortener-backend:cmd-demo ./backend
-docker run -d --name cmd-demo-be --network cmd-demo-net --network-alias backend -e DATABASE_URL=postgresql+psycopg://demo:demo_password@postgres:5432/url_shortener -e REDIS_URL=redis://127.0.0.1:6379/0 -e BASE_URL=http://localhost:18080 -e CORS_ORIGINS=http://localhost:18080 -e OWNER_COOKIE_SECURE=false url-shortener-backend:cmd-demo
+docker run -d --name cmd-demo-be --network cmd-demo-net --network-alias backend --env-file ./backend/.env.docker2 -p 18001:8000 url-shortener-backend:cmd-demo
+docker run -d --name cmd-demo-fe --network cmd-demo-net -p 18080:8080 url-shortener-frontend:cmd-demo
 docker logs --tail 15 cmd-demo-be
 curl.exe http://localhost:18080/app/health
+docker network inspect cmd-demo-net
 ```
 
-Backend tự tạo/migrate bảng khi khởi động. Chờ log `Application startup complete` rồi gọi health API; nếu gọi quá sớm có thể nhận 502 và cần thử lại. Nginx gọi `backend:8000`, backend gọi `postgres:5432`. Chưa chạy Redis ở bước này nên ứng dụng đọc PostgreSQL trực tiếp khi cache không kết nối được; chương 3 sẽ thêm Redis.
+Chờ backend khởi động xong rồi kiểm tra health. Nginx gọi `backend:8000`; backend gọi `postgres:5432`. Cổng `18001` được giữ để gọi backend từ host; giao tiếp giữa container dùng cổng nội bộ và tên DNS.
 
-**Tạo link và query dữ liệu PostgreSQL:**
+**4. Tạo dữ liệu, xem bảng:**
 
-Mở **http://localhost:18080**, nhập `example.com`, đặt custom code `chapter2`, rồi tạo link. Sau đó chạy:
+Trên **http://localhost:18080**, tạo link `example.com` với custom code `chapter2`. Sau đó:
 
 ```powershell
 docker exec cmd-demo-db psql -U demo -d url_shortener -c '\dt'
 docker exec cmd-demo-db psql -U demo -d url_shortener -c 'SELECT short_code, legacy_code, original_url, click_count FROM urls;'
 ```
 
-Kết quả: có bảng `urls` và dòng `chapter2`. `short_code` là mã riêng của chủ link; `legacy_code` chứa mã công khai dùng trong link rút gọn. Mở link vừa tạo rồi query lại để thấy `click_count` tăng.
+Có dòng `chapter2`; `legacy_code` là mã công khai trong URL. Mở link rồi query lại để thấy số lượt truy cập tăng.
 
-**Tạo lại container PostgreSQL, giữ nguyên volume:**
+**5. Xóa và tạo lại cả backend lẫn PostgreSQL, gắn lại volume:**
 
 ```powershell
-docker stop cmd-demo-be
-docker stop cmd-demo-db
-docker rm cmd-demo-db
+docker stop cmd-demo-be cmd-demo-db
+docker rm cmd-demo-be cmd-demo-db
 docker run -d --name cmd-demo-db --network cmd-demo-net --network-alias postgres -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo_password -e POSTGRES_DB=url_shortener -v cmd-demo-pg-data:/var/lib/postgresql/data postgres:17-alpine
 docker exec cmd-demo-db pg_isready -h 127.0.0.1 -U demo -d url_shortener
 ```
 
-Chờ `accepting connections` như trên, rồi chạy:
+Chờ `accepting connections`, rồi chạy:
 
 ```powershell
+docker run -d --name cmd-demo-be --network cmd-demo-net --network-alias backend --env-file ./backend/.env.docker2 -p 18001:8000 url-shortener-backend:cmd-demo
 docker exec cmd-demo-db psql -U demo -d url_shortener -c 'SELECT short_code, original_url FROM urls;'
-docker start cmd-demo-be
+curl.exe http://localhost:18080/app/health
 ```
 
-Kết quả: dòng `chapter2` vẫn còn. Container mới dùng lại `cmd-demo-pg-data`; dữ liệu không nằm trong vòng đời của container.
+Kết quả: dữ liệu `chapter2` còn nguyên. Chờ health trả 200 rồi refresh trình duyệt và mở lại link. Nginx có thể cần khoảng 10 giây để cập nhật DNS của backend mới. Volume giữ dữ liệu dù container bị xóa.
 
-**Backup bằng `pg_dump`, rồi restore vào database khác để kiểm chứng:**
+**6. Phân biệt volume và backup bằng `pg_dump` + restore:**
 
 ```powershell
 New-Item -ItemType Directory -Force .seminar/backups
 docker exec cmd-demo-db pg_dump -U demo -d url_shortener -Fc -f /tmp/chapter2.dump
 docker cp cmd-demo-db:/tmp/chapter2.dump .seminar/backups/chapter2.dump
-Get-Item .seminar/backups/chapter2.dump
 docker cp .seminar/backups/chapter2.dump cmd-demo-db:/tmp/chapter2-restore.dump
 docker exec cmd-demo-db createdb -U demo chapter2_restore
 docker exec cmd-demo-db pg_restore -U demo -d chapter2_restore --exit-on-error /tmp/chapter2-restore.dump
 docker exec cmd-demo-db psql -U demo -d chapter2_restore -c 'SELECT short_code, original_url FROM urls;'
 ```
 
-Kết quả: có file backup trên host; database `chapter2_restore` có dòng `chapter2`. Lệnh `createdb` chỉ chạy một lần cho tên này. Volume là dữ liệu đang sử dụng; file dump là bản sao độc lập để khôi phục. Dùng `docker cp` để giữ nguyên file nhị phân, tránh chuyển hướng `>` qua PowerShell. Phần restore này không ghi đè database ứng dụng.
+Có file backup trên host; database `chapter2_restore` có dòng `chapter2`. `createdb` chỉ chạy một lần cho tên này. Volume là dữ liệu đang sử dụng; dump là bản sao riêng để khôi phục. Dùng `docker cp` để giữ nguyên file nhị phân qua PowerShell.
 
-## Chương 3 — Compose & Integration (demo sau slide 23)
+## Chương 3 — Compose local, cache MISS/HIT, mở rộng lên Vultr
 
-**Nhường cổng 18080 và chạy cả ứng dụng bằng Compose:**
+### 1. Chạy toàn bộ stack local bằng Compose
 
 ```powershell
-docker stop cmd-demo-fe
-docker stop cmd-demo-be cmd-demo-db
+docker stop cmd-demo-fe cmd-demo-be cmd-demo-db
 $env:SEMINAR_HTTP_PORT = '18080'
 $env:OWNER_COOKIE_SECURE = 'false'
-docker compose -f compose.yaml -p cmd-demo-app up -d --build --wait
+docker compose -f compose.yaml -p cmd-demo-app up -d --build --wait --wait-timeout 180
 docker compose -f compose.yaml -p cmd-demo-app ps
 curl.exe http://localhost:18080/app/health
-```
-
-PostgreSQL, Redis, backend và frontend đều healthy; health API trả HTTP 200. Mở **http://localhost:18080** để dùng đầy đủ ứng dụng.
-
-Compose tạo volume riêng cho project `cmd-demo-app`, nên dữ liệu chương 2 không tự chuyển sang đây. Tạo link mới ở chương 4; volume `cmd-demo-pg-data` và file backup chương 2 vẫn được giữ lại.
-
-`-f compose.yaml` giúp demo local không tự nạp `compose.override.yaml` của server. `OWNER_COOKIE_SECURE=false` dùng cho HTTP local; server HTTPS dùng `true`.
-
-**Quan sát Redis và DNS giữa các service:**
-
-```powershell
 docker compose -f compose.yaml -p cmd-demo-app exec redis redis-cli PING
-docker compose -f compose.yaml -p cmd-demo-app exec backend python -c "import socket; print(socket.gethostbyname('postgres')); print(socket.gethostbyname('redis'))"
-docker compose -f compose.yaml -p cmd-demo-app logs --tail 15 backend
 ```
 
-Redis trả `PONG`; backend phân giải được tên service `postgres` và `redis`. Database và Redis không cần publish port ra host.
+Bốn service healthy, Redis trả `PONG`. Compose cấu hình database/Redis bằng tên service; không dùng `.env.docker2` ở bước này. Volume Compose tách biệt chương 2 nên cần tạo link mới.
 
-## Chương 4 — Demo ứng dụng (slide 24)
+### 2. Demo cache MISS rồi HIT
 
-**Demo trình duyệt tại http://localhost:18080:**
-
-1. Nhập `example.com`, đặt custom code `demo`, tạo link; ứng dụng tự thêm `https://`.
-2. Copy và mở link mới: URL công khai có mã 8 ký tự, không hiện owner ID.
-3. Mở cửa sổ ẩn danh: danh sách link riêng; vẫn tạo được custom code `demo` với một URL công khai khác.
-4. Quay về cửa sổ đầu để tiếp tục demo dữ liệu. Giữ nguyên cửa sổ và cookie này.
-
-**Sau khi mở link ngắn, xem cache:**
+Tạo link mới trên **http://localhost:18080** nhưng **chưa mở link**. Copy URL công khai và gán vào biến sau, thay `Ab12Cd34` bằng mã thật vừa nhận:
 
 ```powershell
+$shortUrl = 'http://localhost:18080/Ab12Cd34'
+curl.exe -s -o NUL -w '%{http_code}' $shortUrl
+docker compose -f compose.yaml -p cmd-demo-app logs --tail 20 backend
+```
+
+Lần đầu trả `302`; log có `[REDIS] Cache MISS`, `[DATABASE] Query PostgreSQL`, `[REDIS] Cached`.
+
+```powershell
+curl.exe -s -o NUL -w '%{http_code}' $shortUrl
+docker compose -f compose.yaml -p cmd-demo-app logs --tail 10 backend
 docker compose -f compose.yaml -p cmd-demo-app exec redis redis-cli --scan --pattern 'url:*'
 ```
 
-Thấy key redirect sau khi mở link. Redis là cache; PostgreSQL lưu dữ liệu chính.
-
-**Chứng minh dữ liệu còn sau khi tạo lại container:**
+Lần hai vẫn `302`; log có `[REDIS] Cache HIT`. `curl` không dùng `-L` nên không đi theo redirect ra website đích. Với mã ví dụ, xem giá trị và thời gian sống bằng:
 
 ```powershell
-docker compose -f compose.yaml -p cmd-demo-app down
-docker compose -f compose.yaml -p cmd-demo-app up -d --wait
-docker compose -f compose.yaml -p cmd-demo-app ps
+docker compose -f compose.yaml -p cmd-demo-app exec redis redis-cli GET url:Ab12Cd34
+docker compose -f compose.yaml -p cmd-demo-app exec redis redis-cli TTL url:Ab12Cd34
 ```
 
-Refresh cửa sổ trình duyệt đầu: link vẫn trong danh sách và vẫn mở được. `down` không có `-v` nên giữ volume PostgreSQL. Redis không bật persistence nên cache có thể mất rồi được tạo lại khi truy cập.
+Thay mã ví dụ bằng mã thật trong cả hai lệnh. `GET` trả URL gốc, `TTL` là số giây còn lại. Cache HIT vẫn cập nhật lượt truy cập và kiểm tra hiệu lực trong PostgreSQL; không có nghĩa database hoàn toàn không được truy cập.
 
-## Chương 5 — Tổng kết & Q&A (slide 25–30)
+Nếu đã mở link trước đó, chỉ xóa key của link demo để làm lại MISS → HIT:
 
-Không cần demo mới. Dùng kết quả vừa thấy để giải thích image/container, port mapping, DNS nội bộ, volume/backup và Compose.
+```powershell
+docker compose -f compose.yaml -p cmd-demo-app exec redis redis-cli DEL url:Ab12Cd34
+```
 
-## Dọn môi trường sau buổi trình bày
+### 3. Deploy nhanh lên Vultr đã cấu hình sẵn
 
-Gỡ container và network demo, giữ volume cùng bản sao trên host:
+Dùng server hiện có **139.180.156.175**, user `deploy`, repository `/home/deploy/url-shortener`, domain **https://urlshortener.zaabinh.id.vn**. Giả định Docker, Nginx, DNS/TLS, file `.env` và `compose.override.yaml` đã được cấu hình. Hướng dẫn cài mới xem [deployment dùng chung server](docs/VULTR_SHARED_SERVER_DEPLOYMENT.md).
+
+**Cách ngắn nhất khi CI/CD đang hoạt động:** push commit lên `master`; workflow `Docker smoke` kiểm thử rồi tự deploy lên Vultr. Mở GitHub Actions để theo dõi. Không chạy deploy thủ công đồng thời với workflow.
+
+**Nếu cần trình diễn deploy thủ công:** SSH từ máy cá nhân, dùng đường dẫn tới private key hiện có:
+
+```powershell
+ssh -o IdentitiesOnly=yes -i ./vultr-actions deploy@139.180.156.175
+```
+
+Sau khi SSH, các lệnh sau chạy bằng **Bash trên Vultr**. Kiểm tra working tree sạch trước khi đổi nhánh; workflow trước đó có thể để checkout ở detached HEAD:
+
+```bash
+cd /home/deploy/url-shortener
+git status --short
+git fetch origin master
+git switch master
+git pull --ff-only origin master
+docker compose -f compose.yaml -f compose.override.yaml config --quiet
+docker compose -f compose.yaml -f compose.override.yaml up -d --build --wait --wait-timeout 300
+docker compose -f compose.yaml -f compose.override.yaml ps
+curl --fail http://127.0.0.1:8080/app/health
+curl --fail https://urlshortener.zaabinh.id.vn/app/health
+```
+
+Kết quả: stack healthy và health public HTTP 200. Trên server, override phải đặt `BASE_URL`/`CORS_ORIGINS` thành `https://urlshortener.zaabinh.id.vn`, `OWNER_COOKIE_SECURE=true`; frontend chỉ bind `127.0.0.1:8080` để Nginx host nhận HTTPS. Giữ project Compose hiện tại để dùng lại volume, không thêm `-p cmd-demo-app` trên server.
+
+Đây là cập nhật ứng dụng trên server đã chuẩn bị sẵn; database được migrate lúc backend khởi động. Không chạy `down -v` khi deploy. Mở website, tạo và mở một link để kết thúc demo.
+
+## Dọn demo local sau buổi trình bày
 
 ```powershell
 docker compose -f compose.yaml -p cmd-demo-app down
@@ -226,4 +254,6 @@ Remove-Item Env:SEMINAR_HTTP_PORT
 Remove-Item Env:OWNER_COOKIE_SECURE
 ```
 
-Nếu muốn **xóa cả dữ liệu demo Compose**, thay `down` bằng `down -v`. Xóa volume minh họa và PostgreSQL chương 2 bằng `docker volume rm cmd-demo-data cmd-demo-pg-data`. Chỉ xóa khi không còn cần dữ liệu đó; các file backup trong `.seminar/backups` vẫn được giữ trên host.
+Các container chạy thủ công đã được stop ở đầu chương 3. Lệnh trên giữ volume PostgreSQL chương 2, volume Compose và file backup. Nếu có tạo database host mô phỏng ở phần chuẩn bị, dừng bằng `docker stop cmd-demo-hostdb`; không dừng database host riêng của bạn.
+
+Chỉ khi muốn xóa dữ liệu demo: `docker volume rm cmd-demo-pg-data` xóa dữ liệu chương 2; `docker compose -f compose.yaml -p cmd-demo-app down -v` xóa dữ liệu Compose local.

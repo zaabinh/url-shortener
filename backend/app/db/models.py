@@ -40,7 +40,7 @@ class Url(Base):
     # NULL belongs to legacy data; it is never visible in a browser's management list.
     owner_token_hash = Column(String(64), nullable=True)
     owner_public_id = Column(String(32), nullable=True)
-    # Existing shared /code links retain an explicit alias after migration.
+    # Global public alias; retain the historical column name and existing aliases.
     legacy_code = Column(String(32), nullable=True)
     __table_args__ = (
         Index("uq_urls_owner_shortcode", owner_token_hash, short_code, unique=True),

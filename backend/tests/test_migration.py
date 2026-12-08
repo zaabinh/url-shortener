@@ -33,7 +33,7 @@ def test_migration_initializes_empty_database():
 
 
 @pytest.mark.parametrize("global_index", [True, False])
-def test_scoped_migration_preserves_owned_aliases_and_does_not_alias_new_links(global_index):
+def test_scoped_migration_preserves_old_aliases_and_backfills_stable_public_codes(global_index):
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
         unique = "" if global_index else "UNIQUE"
@@ -53,7 +53,11 @@ def test_scoped_migration_preserves_owned_aliases_and_does_not_alias_new_links(g
             VALUES ('new', 'shared', 'https://example.com/new', 0, '2099-01-01', :owner, :public)"""), {"owner": "b" * 64, "public": "c" * 32})
     migrate_ownership(engine)
     with engine.connect() as connection:
-        assert connection.scalar(text("SELECT legacy_code FROM urls WHERE id='new'")) is None
+        alias = connection.scalar(text("SELECT legacy_code FROM urls WHERE id='new'"))
+        assert len(alias) == 8 and alias.isalnum() and alias != 'shared'
+    migrate_ownership(engine)
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT legacy_code FROM urls WHERE id='new'")) == alias
     with pytest.raises(IntegrityError), engine.begin() as connection:
         connection.execute(text("""INSERT INTO urls (id, short_code, original_url, click_count, expires_at, owner_token_hash, owner_public_id)
             VALUES ('duplicate', 'shared', 'https://example.com/duplicate', 0, '2099-01-01', :owner, :public)"""), {"owner": "b" * 64, "public": "c" * 32})

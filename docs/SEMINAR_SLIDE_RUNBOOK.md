@@ -260,8 +260,9 @@ Slide 24 có website `https://urlshortener.zaabinh.id.vn/`. Có thể mở để
 bản deploy, nhưng các thí nghiệm dừng Redis, xóa container và kiểm thử tự động
 đều chạy local. Không dùng dữ liệu production làm marker demo.
 
-`master` hiện tại có ownership theo browser và URL `/u/{owner_id}/{code}`; các
-tag seminar lịch sử dùng `/{code}`. Đây là hai phiên bản source khác nhau. Khi
+`master` hiện tại có ownership theo browser và URL `/{public_code}` gồm 8 ký tự,
+không hiện owner; đường dẫn `/u/{owner_id}/{code}` cũ vẫn hoạt động. Các tag
+seminar lịch sử dùng `/{code}`. Đây là hai phiên bản source khác nhau. Khi
 theo slide, dùng bản local replay; đừng thay URL trong output bằng link production.
 Chức năng tự thêm `https://` và ownership của bản mới không phải tiêu chí kiểm
 thử giao diện của checkpoint cũ.

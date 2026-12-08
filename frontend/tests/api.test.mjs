@@ -21,7 +21,8 @@ test('create and list retain scoped paths and reject unsafe response paths', asy
         };
         assert.equal(await api.shortenUrl('https://example.com', new Date(Date.now() + 3600000).toISOString()), `https://short.example${path}`);
         assert.equal((await api.listUrls())[0].short_url, `https://short.example${path}`);
-        for (const unsafe of ['//evil.example/shared', 'https://evil.example/shared', '/u/../shared', '/different', `${path}?next=evil`]) {
+        assert.equal(api.getShortUrl('shared', '/Alias123'), 'https://short.example/Alias123');
+        for (const unsafe of ['//evil.example/shared', 'https://evil.example/shared', '/u/../shared', '/u/' + 'b'.repeat(32) + '/different', `${path}?next=evil`]) {
             assert.throws(() => api.getShortUrl('shared', unsafe), /invalid short URL path/);
         }
     } finally {

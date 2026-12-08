@@ -5,6 +5,7 @@ from sqlalchemy.schema import CreateTable
 from app.db.database import engine
 from app.db.models import Url
 from app.utils.ownership import public_owner_id
+from app.utils.short_code import generate_public_code
 
 
 def migrate_ownership(target_engine=engine):
@@ -23,7 +24,7 @@ def migrate_ownership(target_engine=engine):
             if name not in columns:
                 connection.execute(text(f"ALTER TABLE urls ADD COLUMN {name} VARCHAR({length})"))
         if "legacy_code" not in columns:
-            # Only old rows get aliases; reruns must never alias newer scoped links.
+            # Preserve original /short_code links; scoped rows get random aliases below.
             connection.execute(text("UPDATE urls SET legacy_code = short_code"))
         owners = connection.execute(text("SELECT DISTINCT owner_token_hash FROM urls WHERE owner_token_hash IS NOT NULL AND owner_public_id IS NULL")).scalars().all()
         for owner in owners:
@@ -56,6 +57,20 @@ def migrate_ownership(target_engine=engine):
                     connection.exec_driver_sql(f"DROP INDEX IF EXISTS {quote(index['name'])}")
         for index in Url.__table__.indexes:
             index.create(connection, checkfirst=True)
+        # Shorten existing owner-scoped links without changing their old public paths.
+        missing = connection.execute(text("SELECT id FROM urls WHERE legacy_code IS NULL")).scalars().all()
+        if missing:
+            used = set(connection.execute(text("SELECT legacy_code FROM urls WHERE legacy_code IS NOT NULL")).scalars())
+            for row_id in missing:
+                for _ in range(10):
+                    alias = generate_public_code()
+                    if alias not in used:
+                        break
+                else:
+                    raise RuntimeError("Could not allocate a public alias during migration")
+                connection.execute(text("UPDATE urls SET legacy_code=:alias WHERE id=:id AND legacy_code IS NULL"),
+                                   {"alias": alias, "id": row_id})
+                used.add(alias)
 
 
 if __name__ == "__main__":

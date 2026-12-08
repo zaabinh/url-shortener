@@ -347,7 +347,7 @@ export default function UrlForm({ onCreated }) {
                 disabled={!ready || busy || Boolean(pair.current)}
             />
             <p id="short-code-hint" className="url-hint">
-                Unique in this browser. Leave empty to generate a code automatically.
+                Unique in this browser. Shared links use a separate short public code.
             </p>
             <label htmlFor="expired-at">Expiration date and time</label>
             <input

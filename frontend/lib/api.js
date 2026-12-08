@@ -26,8 +26,9 @@ export function getShortUrl(shortCode, shortPath) {
     const base = API_BASE_URL || window.location.origin;
     if (shortPath !== undefined && (
         typeof shortPath !== 'string'
-        || !/^\/(?:u\/[a-f0-9]{32}\/)?[A-Za-z0-9]{1,32}$/.test(shortPath)
-        || !shortPath.endsWith(`/${shortCode}`)
+        || !(/^\/[A-Za-z0-9]{1,32}$/.test(shortPath)
+            || (/^\/u\/[a-f0-9]{32}\/[A-Za-z0-9]{1,32}$/.test(shortPath)
+                && shortPath.endsWith(`/${shortCode}`)))
     )) {
         throw new TypeError('The service returned an invalid short URL path.');
     }

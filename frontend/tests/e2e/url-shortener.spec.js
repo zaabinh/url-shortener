@@ -5,8 +5,8 @@ import { expect, test } from '@playwright/test';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:8080';
 
-test('shows and opens the owner-scoped path returned by the API', async ({ page }) => {
-    const path = `/u/${'b'.repeat(32)}/shared`;
+test('shows and opens a public alias without exposing the owner', async ({ page }) => {
+    const path = '/Alias123';
     await mockApi(page, [makeUrl('shared', { short_path: path })]);
     await page.goto('/');
     const link = page.getByRole('link', { name: `${BASE_URL}${path}`, exact: true });

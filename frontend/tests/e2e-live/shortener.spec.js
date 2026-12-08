@@ -34,7 +34,7 @@ test('creates a URL, redirects and deletes it', async ({ page, request }) => {
         code = item.short_code;
         expect(code).toBe(customCode);
         const shortUrl = `${api}${item.short_path}`;
-        expect(item.short_path).toMatch(/^\/u\/[a-f0-9]{32}\//);
+        expect(item.short_path).toMatch(/^\/[A-Za-z0-9]{8}$/);
 
         await expect(page.getByLabel('Paste your URL'))
             .toHaveValue(shortUrl);

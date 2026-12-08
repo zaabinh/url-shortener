@@ -41,7 +41,8 @@ try:
                                    {"id": uuid.uuid4(), "owner": "b" * 64, "public": "c" * 32})
             migrate_ownership(isolated)
             with isolated.connect() as connection:
-                assert connection.scalar(text("SELECT legacy_code FROM urls WHERE owner_token_hash=:owner"), {"owner": "b" * 64}) is None
+                alias = connection.scalar(text("SELECT legacy_code FROM urls WHERE owner_token_hash=:owner"), {"owner": "b" * 64})
+                assert len(alias) == 8 and alias.isalnum() and alias != 'shared'
             try:
                 with isolated.begin() as connection:
                     connection.execute(text("""INSERT INTO urls

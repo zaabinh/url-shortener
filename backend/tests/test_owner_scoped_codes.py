@@ -26,7 +26,8 @@ def test_duplicate_codes_are_scoped_in_database_redirects_cache_and_delete(clien
             assert browser.post("/api/urls", json={"short_code": "shared", "original_url": "https://example.com/duplicate"}).status_code == 409
         a, b = links
         assert a["short_path"] != b["short_path"]
-        assert a["short_path"].startswith("/u/")
+        assert len(a["short_path"]) == 9 and a["short_path"][1:].isalnum()
+        assert len(b["short_path"]) == 9 and b["short_path"][1:].isalnum()
         assert client.get("/shared", follow_redirects=False).status_code == 404
         assert [r["id"] for r in client.get("/api/urls").json()] == [a["id"]]
         assert [r["id"] for r in other.get("/api/urls").json()] == [b["id"]]
@@ -50,6 +51,30 @@ def test_duplicate_codes_are_scoped_in_database_redirects_cache_and_delete(clien
         assert len(values) == 1
         assert other.delete("/api/urls/shared").status_code == 204
         assert values == {}
+
+
+def test_old_owner_path_still_works_alongside_short_public_alias(client, db):
+    item = client.post("/api/urls", json={"short_code": "airp", "original_url": "https://example.com/airp"}).json()
+    row = next(row for row in db.scalars(select(Url)) if str(row.id) == item["id"])
+    old_path = f"/u/{row.owner_public_id}/airp"
+    assert item["short_path"] != old_path
+    for path in [old_path, item["short_path"]]:
+        assert client.get(path, follow_redirects=False).headers["location"] == item["original_url"]
+    assert client.delete("/api/urls/airp").status_code == 204
+    for path in [old_path, item["short_path"]]:
+        assert client.get(path, follow_redirects=False).status_code == 404
+
+
+def test_public_alias_collision_retries_without_rejecting_custom_code(client, monkeypatch):
+    from app.services import url_service
+    aliases = iter(["Same1234", "Same1234", "Diff1234"])
+    monkeypatch.setattr(url_service, "generate_public_code", lambda: next(aliases))
+    first = client.post("/api/urls", json={"short_code": "one", "original_url": "https://example.com/one"})
+    second = client.post("/api/urls", json={"short_code": "two", "original_url": "https://example.com/two"})
+    assert first.status_code == second.status_code == 201
+    assert first.json()["short_path"] == "/Same1234"
+    assert second.json()["short_path"] == "/Diff1234"
+    assert second.json()["short_code"] == "two"
 
 
 def test_legacy_alias_does_not_block_new_owners_and_never_points_to_them(client, db):

@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.db.models import Url
 from app.schemas.url import RESERVED_SHORT_CODES, UrlCreate
 from app.services import cache_service
-from app.utils.short_code import generate_short_code
+from app.utils.short_code import generate_public_code, generate_short_code
 from app.utils.ownership import public_owner_id
 
 logger = logging.getLogger(__name__)
@@ -41,15 +41,23 @@ def _short_code_collision(error: IntegrityError) -> bool:
     }
 
 
+def _public_code_collision(error: IntegrityError) -> bool:
+    original = error.orig
+    if getattr(original, "sqlstate", None) == "23505":
+        return getattr(getattr(original, "diag", None), "constraint_name", None) == "uq_urls_legacy_code"
+    return isinstance(original, sqlite3.IntegrityError) and str(original) == "UNIQUE constraint failed: urls.legacy_code"
+
+
 def create_short_url(db: Session, payload: UrlCreate, owner_token_hash: str) -> Url:
     expiration = payload.expires_at or datetime.now(timezone.utc) + timedelta(days=30)
     custom_code = payload.short_code
-    attempts = 1 if custom_code is not None else MAX_ATTEMPTS
+    attempts = MAX_ATTEMPTS
     for attempt in range(attempts):
         short_code = custom_code or generate_short_code(settings.short_code_length)
         if short_code.lower() in RESERVED_SHORT_CODES:
             continue
         url = Url(short_code=short_code,
+                  legacy_code=generate_public_code(),
                   owner_token_hash=owner_token_hash,
                   owner_public_id=public_owner_id(owner_token_hash),
                   original_url=str(payload.original_url),
@@ -59,6 +67,9 @@ def create_short_url(db: Session, payload: UrlCreate, owner_token_hash: str) -> 
             db.commit()
         except IntegrityError as error:
             db.rollback()
+            if _public_code_collision(error):
+                logger.warning("Public alias collision (attempt %d/%d)", attempt + 1, attempts)
+                continue
             if not _short_code_collision(error):
                 raise
             if custom_code is not None:

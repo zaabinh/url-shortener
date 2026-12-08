@@ -4,8 +4,8 @@ param([int]$FromStep = 1, [switch]$ListSteps, [switch]$NonInteractive,
 . "$PSScriptRoot/manual.ps1"
 
 Invoke-DemoStep 'Explain the build context, locked dependencies, cache and default process' {
-    Get-Content "$DemoRoot/backend/Dockerfile"
-    Get-Content "$DemoRoot/backend/.dockerignore"
+    Show-DemoFile "$DemoRoot/backend/Dockerfile"
+    Show-DemoFile "$DemoRoot/backend/.dockerignore"
 }
 Invoke-DemoStep 'Build the backend image (works with both the early and final Dockerfile)' {
     Invoke-Docker build -t url-shortener-backend:p03 "$DemoRoot/backend"

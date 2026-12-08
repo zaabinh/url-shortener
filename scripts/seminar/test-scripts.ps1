@@ -31,20 +31,20 @@ Invoke-DemoStep 'List only' { throw 'ListSteps ran a mutation' }
 function docker { $global:LASTEXITCODE = 7 }
 try {
     $caught = $false
-    try { Invoke-Docker invalid } catch { $caught = $_.Exception.Message -like 'Docker failed*' }
+    try { Invoke-Docker invalid } catch { $caught = $_.Exception.Message -like 'Command failed*' }
     Assert-Equal $caught $true 'Nonzero Docker exit throws'
 } finally { Remove-Item Function:docker }
 
 # Q at a presentation break must stop before executing the action.
 $ListSteps = $false
 $NonInteractive = $false
-function Read-HostNew { return 'q' }
+function Read-Host { return 'q' }
 try {
     $stopped = $false
     try { Invoke-DemoStep 'Quit before mutation' { throw 'Unexpected action execution' } }
     catch { $stopped = $_.Exception.Message -like 'Demo stopped by presenter*' }
     Assert-Equal $stopped $true 'Q stops before the action'
-} finally { Remove-Item Function:Read-HostNew }
+} finally { Remove-Item Function:Read-Host }
 
 # A shared base/application image must never reach the image-removal command.
 . "$PSScriptRoot/00-reset.ps1" -ListSteps
@@ -56,3 +56,4 @@ function docker {
 try { Remove-UnusedImage 'postgres:17-alpine' } finally { Remove-Item Function:docker }
 Write-Host 'PASS: images used by other containers are retained'
 Write-Host "All $($files.Count) PowerShell files parsed successfully."
+& "$PSScriptRoot/test-runner.ps1"

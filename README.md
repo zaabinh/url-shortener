@@ -13,6 +13,9 @@ Docker seminar: [learning guide](docker_integration.md),
 docker compose up -d --build --wait --wait-timeout 180
 # Open http://localhost:8080. Only Nginx publishes a host port.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/09-redis.ps1
+# Replay historical source in .seminar/source and show commands + output:
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/seminar/run.ps1 -Phase 9 -ShowDiff
+# Preview without switching source or executing the demo: add -ListSteps.
 ```
 
 The stack contains a static Next.js/Nginx frontend, FastAPI, PostgreSQL with a named

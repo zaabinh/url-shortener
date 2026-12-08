@@ -29,8 +29,10 @@ Invoke-DemoStep 'Run the same HTTP tests through Nginx, then real cache integrat
     Invoke-Compose --profile test run --rm --no-deps tests python tests/docker_cache.py
 }
 Invoke-DemoStep 'Explain CI and production limits; show the workflows' {
-    Get-Content "$DemoRoot/.github/workflows/ci.yml"
-    Get-Content "$DemoRoot/.github/workflows/docker-smoke.yml"
+    Show-DemoFile "$DemoRoot/.github/workflows/ci.yml"
+    if (Test-Path -LiteralPath "$DemoRoot/.github/workflows/docker-smoke.yml") {
+        Show-DemoFile "$DemoRoot/.github/workflows/docker-smoke.yml"
+    } else { Write-Host 'The Docker CI workflow is introduced at the final checkpoint.' }
     Write-Host 'Local CI: unit/browser checks. Docker CI: real HTTP/DB/cache and Redis outage checks.'
     Write-Host 'Still required for production: TLS, backups, migrations, monitoring, resource limits and image updates.'
 }

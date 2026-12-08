@@ -12,19 +12,19 @@ param(
 . "$PSScriptRoot/common.ps1"
 
 function Get-ResetContainers {
-    $names = @(Invoke-Docker ps -a --format '{{.Names}}')
+    $names = @(Invoke-Docker -Capture ps -a --format '{{.Names}}')
     $manual = @('concepts', 'backend-p03', 'backend-p04', 'backend', 'pg') | ForEach-Object { "$Prefix-$_" }
-    $compose = @(Invoke-Docker ps -a --filter "label=com.docker.compose.project=$ProjectName" --format '{{.Names}}')
+    $compose = @(Invoke-Docker -Capture ps -a --filter "label=com.docker.compose.project=$ProjectName" --format '{{.Names}}')
     @($names | Where-Object { $_ -in $manual -or $_ -in $compose })
 }
 
 function Get-ResetImages {
     $pattern = '^(?:[^/]+/)?url-shortener-(?:backend|frontend):|^' + [regex]::Escape("$ProjectName-tests") + ':'
-    @(Invoke-Docker image ls --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -match $pattern })
+    @(Invoke-Docker -Capture image ls --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ -match $pattern })
 }
 
 function Remove-UnusedImage([string]$Image) {
-    $users = @(Invoke-Docker ps -a --filter "ancestor=$Image" --format '{{.Names}}')
+    $users = @(Invoke-Docker -Capture ps -a --filter "ancestor=$Image" --format '{{.Names}}')
     if ($users.Count -gt 0) {
         Write-Host "SKIP image $Image; still used by containers: $($users -join ', ')" -ForegroundColor Yellow
         return
@@ -55,12 +55,12 @@ Invoke-DemoStep 'Remove seminar containers (and anonymous volumes only when Dele
 }
 Invoke-DemoStep 'Remove only the seminar networks and optionally its named database volumes' {
     if (-not $Apply) { Write-Host 'PREVIEW only. -DeleteData is required to erase database volumes.'; return }
-    $networks = @(Invoke-Docker network ls --format '{{.Name}}')
+    $networks = @(Invoke-Docker -Capture network ls --format '{{.Name}}')
     foreach ($name in @("${ProjectName}_edge", "${ProjectName}_data", "$Prefix-net")) {
         if ($name -in $networks) { Invoke-Docker network rm $name }
     }
     if ($DeleteData) {
-        $volumes = @(Invoke-Docker volume ls --format '{{.Name}}')
+        $volumes = @(Invoke-Docker -Capture volume ls --format '{{.Name}}')
         foreach ($name in @("${ProjectName}_pg_data", "$Prefix-pg-data")) {
             if ($name -in $volumes) { Invoke-Docker volume rm $name }
         }
@@ -75,7 +75,7 @@ Invoke-DemoStep 'Optionally remove unused base images; keep global builder cache
         Write-Host 'Base images retained. For a full image-pull rehearsal add -Apply -IncludeBaseImages.'
         return
     }
-    $images = @(Invoke-Docker image ls --format '{{.Repository}}:{{.Tag}}')
+    $images = @(Invoke-Docker -Capture image ls --format '{{.Repository}}:{{.Tag}}')
     foreach ($image in @('alpine:3.22', 'postgres:17-alpine', 'redis:8-alpine', 'python:3.12-slim', 'node:22-alpine', 'nginx:1.27-alpine')) {
         if ($image -in $images) { Remove-UnusedImage $image }
     }

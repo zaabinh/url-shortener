@@ -1,28 +1,101 @@
-# Dot-source from a phase script. Windows PowerShell 5.1 and PowerShell 7.
+# Shared presentation helpers. Windows PowerShell 5.1 and PowerShell 7.
 $ErrorActionPreference = 'Stop'
-$DemoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$SeminarControllerRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$DemoRoot = $SeminarControllerRoot
+if ($env:SEMINAR_SOURCE_ROOT) { $DemoRoot = (Resolve-Path -LiteralPath $env:SEMINAR_SOURCE_ROOT).Path }
 $script:DemoStep = 0
 $script:DemoSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 $script:DemoUrls = @{}
 
+function Show-DemoCommand([string]$FilePath, [string[]]$CommandArguments, [string]$InputText, [string]$Suffix) {
+    $tokens = @($FilePath) + @($CommandArguments)
+    $quoted = @($tokens | ForEach-Object { "'" + ([string]$_).Replace("'", "''") + "'" })
+    if ($InputText) {
+        Write-Host "@'" -ForegroundColor DarkCyan
+        Write-Host $InputText
+        Write-Host "'@ | & $($quoted -join ' ')" -ForegroundColor Cyan
+    } else { Write-Host "PS> & $($quoted -join ' ')$Suffix" -ForegroundColor Cyan }
+}
+
+function Invoke-DemoCommand {
+    param([string]$FilePath, [string[]]$CommandArguments, [string]$InputText,
+          [switch]$Capture, [switch]$AllowFailure)
+    if (-not (Get-Command $FilePath -ErrorAction SilentlyContinue)) { throw "Command not found: $FilePath" }
+    Show-DemoCommand $FilePath $CommandArguments $InputText
+    Write-Host '[OUTPUT]' -ForegroundColor DarkCyan
+    $captured = New-Object 'System.Collections.Generic.List[object]'
+    $seen = $false
+    $oldPreference = $ErrorActionPreference
+    try {
+        # Native stderr is displayed too; the exit code determines success.
+        $ErrorActionPreference = 'Continue'
+        $global:LASTEXITCODE = 0
+        $emit = {
+            $line = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { [string]$_ }
+            Write-Host $line
+            if ($Capture) { $captured.Add($line) }
+        }
+        if ($PSBoundParameters.ContainsKey('InputText')) {
+            $InputText | & $FilePath @CommandArguments 2>&1 | ForEach-Object { $seen = $true; & $emit }
+        } else {
+            & $FilePath @CommandArguments 2>&1 | ForEach-Object { $seen = $true; & $emit }
+        }
+        $commandExit = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $oldPreference }
+    if (-not $seen) { Write-Host '(no output)' -ForegroundColor DarkGray }
+    Write-Host "[EXIT $commandExit]" -ForegroundColor $(if ($commandExit -eq 0) { 'Green' } else { 'Yellow' })
+    if ($commandExit -ne 0 -and -not $AllowFailure) { throw "Command failed (exit $commandExit): $FilePath" }
+    if ($Capture) { $captured.ToArray() }
+}
+
 function Invoke-DemoStep([string]$Title, [scriptblock]$Action) {
     $script:DemoStep++
     Write-Host ("[{0}] {1}" -f $script:DemoStep, $Title) -ForegroundColor Cyan
-    if ($ListSteps -or $script:DemoStep -lt $FromStep) { return }
+    if ($script:DemoStep -lt $FromStep) { Write-Host '[SKIPPED]'; return }
+    Write-Host '[STEP SCRIPT]' -ForegroundColor DarkCyan
+    Write-Host $Action.ToString().Trim()
+    if ($ListSteps) { Write-Host '[PREVIEW: not executed]'; return }
     if (-not $NonInteractive) {
-        $answer = Read-Host 'Explain this step, then Enter to run (Q to stop)'
+        $answer = Read-Host 'Enter to run these commands (Q to stop)'
         if ($answer -eq 'q') { throw 'Demo stopped by presenter. No later steps were run.' }
     }
-    & $Action
+    # Helpers display their output even when it is captured by assertions/variables.
+    $null = & $Action
+    Write-Host '[STEP COMPLETE]' -ForegroundColor Green
 }
 
 function Invoke-Docker {
-    & docker @args
-    if ($LASTEXITCODE -ne 0) { throw "Docker failed (exit $LASTEXITCODE): docker $args" }
+    param([switch]$Capture, [switch]$AllowFailure)
+    Invoke-DemoCommand -FilePath docker -CommandArguments $args -Capture:$Capture -AllowFailure:$AllowFailure
 }
 
 function Invoke-Compose {
-    Invoke-Docker compose --project-directory $DemoRoot -f "$DemoRoot/compose.yaml" -p $ProjectName @args
+    param([switch]$Capture, [switch]$AllowFailure)
+    $files = @('-f', "$DemoRoot/compose.yaml")
+    if ($env:SEMINAR_COMPOSE_OVERRIDE) { $files += @('-f', $env:SEMINAR_COMPOSE_OVERRIDE) }
+    Invoke-Docker -Capture:$Capture -AllowFailure:$AllowFailure compose --project-directory $DemoRoot @files -p $ProjectName @args
+}
+
+function Show-DemoFile([string]$Path) {
+    Write-Host "PS> Get-Content -LiteralPath '$($Path.Replace("'", "''"))'" -ForegroundColor Cyan
+    Write-Host '[OUTPUT]' -ForegroundColor DarkCyan
+    Get-Content -LiteralPath $Path | Out-Host
+}
+
+function Invoke-DemoHttp {
+    param([string]$Method = 'Get', [string]$Uri, [string]$Body, [int]$TimeoutSec = 10, [switch]$Capture)
+    $httpArgs = @{ Method = $Method; Uri = $Uri; TimeoutSec = $TimeoutSec; WebSession = $script:DemoSession }
+    $displayArgs = @('-Method', $Method, '-Uri', $Uri, '-TimeoutSec', "$TimeoutSec")
+    if ($PSBoundParameters.ContainsKey('Body')) {
+        $httpArgs.ContentType = 'application/json'; $httpArgs.Body = $Body
+        $displayArgs += @('-ContentType', 'application/json', '-Body', $Body)
+    }
+    Show-DemoCommand Invoke-RestMethod $displayArgs -Suffix ' -WebSession $script:DemoSession'
+    Write-Host '[OUTPUT]' -ForegroundColor DarkCyan
+    try { $result = Invoke-RestMethod @httpArgs } catch { Write-Host $_.Exception.Message -ForegroundColor Red; throw }
+    if ($null -eq $result -or $result -eq '') { Write-Host '(empty response body)' }
+    else { Write-Host ($result | ConvertTo-Json -Depth 10) }
+    if ($Capture) { return $result }
 }
 
 function Assert-Equal($Actual, $Expected, [string]$Message) {
@@ -31,18 +104,20 @@ function Assert-Equal($Actual, $Expected, [string]$Message) {
 }
 
 function Get-DemoStatus([string]$Url) {
-    $status = & curl.exe --silent --show-error --max-time 20 --output NUL --write-out '%{http_code}' $Url
-    if ($LASTEXITCODE -ne 0) { throw "HTTP request failed: $Url" }
-    return $status
+    Invoke-DemoCommand -FilePath curl.exe -CommandArguments @('--silent', '--show-error', '--max-time', '20', '--output', 'NUL', '--write-out', '%{http_code}', $Url) -Capture
 }
 
 function New-DemoUrl([int]$Seconds = 86400) {
-    Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/session" -WebSession $script:DemoSession | Out-Null
+    # Historical tags predate anonymous ownership; the current checkout needs cookies.
+    if (Test-Path -LiteralPath "$DemoRoot/backend/app/api/ownership.py") {
+        Invoke-DemoHttp -Method Post -Uri "$BaseUrl/api/session"
+    }
     $payload = @{
         original_url = 'https://example.com/docker-seminar'
         expires_at = [DateTimeOffset]::UtcNow.AddSeconds($Seconds).ToString('o')
     } | ConvertTo-Json
-    $created = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/urls" -WebSession $script:DemoSession -ContentType 'application/json' -Body $payload
+    $created = Invoke-DemoHttp -Method Post -Uri "$BaseUrl/api/urls" -Body $payload -Capture
+    if (-not $created.short_path) { $created | Add-Member -NotePropertyName short_path -NotePropertyValue "/$($created.short_code)" }
     $script:DemoUrls[$created.short_code] = $created
     return $created
 }
@@ -57,11 +132,9 @@ function Get-DemoCacheKey([string]$Code) {
 }
 
 function Invoke-DemoSql([string]$Sql) {
-    $pgUser = Invoke-Compose exec -T postgres printenv POSTGRES_USER
-    $pgDatabase = Invoke-Compose exec -T postgres printenv POSTGRES_DB
-    # Send SQL on stdin: Windows PowerShell 5.1 otherwise loses nested native quotes.
-    $Sql | & docker compose --project-directory $DemoRoot -f "$DemoRoot/compose.yaml" -p $ProjectName exec -T postgres psql -v ON_ERROR_STOP=1 -U $pgUser -d $pgDatabase -At
-    if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL assertion query failed.' }
+    $pgUser = Invoke-Compose -Capture exec -T postgres printenv POSTGRES_USER
+    $pgDatabase = Invoke-Compose -Capture exec -T postgres printenv POSTGRES_DB
+    Invoke-DemoCommand -FilePath docker -CommandArguments @('compose', '--project-directory', $DemoRoot, '-f', "$DemoRoot/compose.yaml", '-p', $ProjectName, 'exec', '-T', 'postgres', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', $pgUser, '-d', $pgDatabase, '-At') -InputText $Sql -Capture
 }
 
 function Get-DemoClicks([string]$Code) {
@@ -73,14 +146,8 @@ function Get-DemoClicks([string]$Code) {
 
 function Wait-DemoRedis {
     for ($attempt = 0; $attempt -lt 30; $attempt++) {
-        $oldPreference = $ErrorActionPreference
-        try {
-            # A failed readiness probe is expected while Redis is starting.
-            $ErrorActionPreference = 'Continue'
-            $pong = & docker compose --project-directory $DemoRoot -f "$DemoRoot/compose.yaml" -p $ProjectName exec -T redis redis-cli ping 2>$null
-            $probeExit = $LASTEXITCODE
-        } finally { $ErrorActionPreference = $oldPreference }
-        if ($probeExit -eq 0 -and $pong -eq 'PONG') { return }
+        $pong = Invoke-Compose -Capture -AllowFailure exec -T redis redis-cli ping
+        if ($LASTEXITCODE -eq 0 -and $pong -eq 'PONG') { return }
         Start-Sleep -Seconds 1
     }
     throw 'Redis did not recover within 30 seconds.'

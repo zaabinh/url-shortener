@@ -9,7 +9,7 @@ Invoke-DemoStep 'Pull the official PostgreSQL image and inspect its digest' {
     Invoke-Docker image inspect postgres:17-alpine --format '{{json .RepoDigests}}'
 }
 Invoke-DemoStep 'Show the UUID schema and start PostgreSQL with a read-only init script' {
-    Get-Content "$DemoRoot/docker/postgres/init.sql"
+    Show-DemoFile "$DemoRoot/docker/postgres/init.sql"
     Start-ManualPg
 }
 Invoke-DemoStep 'Inspect the initialized table and explain registry push as an optional manual task' {

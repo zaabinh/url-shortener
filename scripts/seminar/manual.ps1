@@ -1,8 +1,7 @@
 . "$PSScriptRoot/common.ps1"
 
 function Invoke-LocalPython {
-    & "$DemoRoot/backend/.venv/Scripts/python.exe" @args
-    if ($LASTEXITCODE -ne 0) { throw "Local Python failed: $args" }
+    Invoke-DemoCommand -FilePath "$SeminarControllerRoot/backend/.venv/Scripts/python.exe" -CommandArguments $args
 }
 
 function Invoke-ManualSmoke([string]$Url) {
@@ -15,7 +14,7 @@ function Invoke-ManualSmoke([string]$Url) {
 
 function Wait-ManualPg {
     for ($attempt = 0; $attempt -lt 60; $attempt++) {
-        & docker exec "$Prefix-pg" pg_isready -h 127.0.0.1 -U shortener_user -d url_shortener | Out-Null
+        Invoke-Docker -AllowFailure exec "$Prefix-pg" pg_isready -h 127.0.0.1 -U shortener_user -d url_shortener
         if ($LASTEXITCODE -eq 0) { return }
         Start-Sleep -Seconds 1
     }
@@ -23,8 +22,7 @@ function Wait-ManualPg {
 }
 
 function Invoke-ManualSql([string]$Sql) {
-    $Sql | & docker exec -i "$Prefix-pg" psql -v ON_ERROR_STOP=1 -U shortener_user -d url_shortener -At
-    if ($LASTEXITCODE -ne 0) { throw 'Manual database query failed.' }
+    Invoke-DemoCommand -FilePath docker -CommandArguments @('exec', '-i', "$Prefix-pg", 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'shortener_user', '-d', 'url_shortener', '-At') -InputText $Sql -Capture
 }
 
 function Start-ManualPg([switch]$Network, [switch]$Volume) {
@@ -55,7 +53,7 @@ function Wait-ManualBackend {
     Write-Host "Waiting for $healthUri"
     for ($attempt = 0; $attempt -lt 30; $attempt++) {
         try {
-            $health = Invoke-RestMethod -Uri $healthUri -TimeoutSec 5
+            $health = Invoke-DemoHttp -Uri $healthUri -TimeoutSec 5 -Capture
             if ($health.status -eq 'healthy') { return }
         } catch {
             $lastFailure = $_.Exception.Message

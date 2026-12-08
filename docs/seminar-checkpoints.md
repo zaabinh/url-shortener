@@ -291,7 +291,16 @@ resource sizing. These are stated limits, not claims that Docker supplies them.
 ## Phase 11: Rehearsal and final architecture
 
 The [PowerShell scripts](../scripts/seminar/README.md) cover phases 0-11
-individually. Each numbered action prints a teaching objective and waits for Enter.
+individually. `scripts/seminar/run.ps1 -Phase N -ShowDiff` prepares the actual
+historical tag in `.seminar/source`, prints its commit and source changes, and
+runs the controller's phase script against that worktree. The controller checkout
+stays in place. `-SourceOnly` prepares code without running the demo. Replay uses
+project `url-shortener-replay` and HTTP port 18080 by default; see the script guide
+for manual-container ports and reset selectors.
+
+Each numbered action prints a teaching objective, its script, and waits for Enter.
+Executed native commands show expanded arguments, output, and exit codes; captured
+SQL/cache results remain visible alongside assertions. HTTP responses show JSON.
 The next prompt is the presentation break. Q stops before an action. `-ListSteps`
 lists without executing Docker, `-FromStep N` skips earlier actions, and
 `-NonInteractive` deliberately bypasses pauses for automated rehearsal.

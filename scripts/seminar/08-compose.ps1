@@ -6,7 +6,12 @@ param([int]$FromStep = 1, [switch]$ListSteps, [switch]$NonInteractive,
 . "$PSScriptRoot/common.ps1"
 
 function Invoke-Phase08Compose {
-    Invoke-Docker compose --project-directory $DemoRoot -p $ProjectName -f "$DemoRoot/compose.yaml" -f "$DemoRoot/docker/compose.phase08.yaml" @args
+    $composeFiles = @('-f', "$DemoRoot/compose.yaml")
+    if (Test-Path -LiteralPath "$DemoRoot/docker/compose.phase08.yaml") {
+        $composeFiles += @('-f', "$DemoRoot/docker/compose.phase08.yaml")
+    }
+    if ($env:SEMINAR_COMPOSE_OVERRIDE) { $composeFiles += @('-f', $env:SEMINAR_COMPOSE_OVERRIDE) }
+    Invoke-Docker compose --project-directory $DemoRoot -p $ProjectName @composeFiles @args
 }
 
 Invoke-DemoStep 'Stop the manual backend and database; retain their volume' {
@@ -15,7 +20,7 @@ Invoke-DemoStep 'Stop the manual backend and database; retain their volume' {
 Invoke-DemoStep 'Validate and explain the three-service Compose configuration (Redis disabled)' {
     Invoke-Phase08Compose config --quiet
     Invoke-Phase08Compose config --services
-    Write-Host 'The overlay disables Redis for phase 8. Phase 9 uses the main Compose file alone.'
+    Write-Host 'Historical phase 8 has no Redis service. On the final source, the phase-8 overlay disables Redis.'
 }
 Invoke-DemoStep 'Build and start frontend, backend and PostgreSQL together' {
     Invoke-Phase08Compose up -d --build --wait --wait-timeout 180

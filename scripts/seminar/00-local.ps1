@@ -18,7 +18,9 @@ Invoke-DemoStep 'Install the hashed dev lock and run backend unit tests' {
 Invoke-DemoStep 'Create missing local tables; explain that this is not a migration' {
     Push-Location "$DemoRoot/backend"
     try { Invoke-LocalPython -m app.db.init_db } finally { Pop-Location }
-    Write-Host 'In another terminal: cd backend; .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload'
+    Write-Host 'Start the local API in another terminal, using this source and the controller interpreter:'
+    Write-Host "Set-Location '$($DemoRoot.Replace("'", "''"))/backend'"
+    Show-DemoCommand "$SeminarControllerRoot/backend/.venv/Scripts/python.exe" @('-m', 'uvicorn', 'app.main:app', '--reload')
 }
 Invoke-DemoStep 'With the local server running, test CRUD, redirect, clicks and expiration' {
     Invoke-ManualSmoke $BaseUrl
